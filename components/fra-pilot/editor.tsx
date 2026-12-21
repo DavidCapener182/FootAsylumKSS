@@ -4,6 +4,9 @@ import { ArrowLeft, ChevronLeft, ChevronRight, FileText, List, Loader2, LockKeyh
 import { Signature } from "@/components/audit-studio/signature";
 import { useVisitViewport } from "@/components/audit-studio/use-visit-viewport";
 import { EvidenceViewer } from "@/components/audit-studio/evidence-viewer";
+import { NextStoreButton } from "@/components/audit-studio/next-store-button";
+import { api } from "@/lib/audit-studio/requests";
+import type { StoreOption } from "@/lib/audit-studio/types";
 import { reviewIssues, type FraDraft } from "@/lib/fra-pilot/model";
 import type { FraCapture, FraReview, FraSignOff } from "@/lib/fra-pilot/capture";
 import {
@@ -19,6 +22,8 @@ import {
 } from "./review-sections";
 
 type Preview = { hash: string; revision: number; file: Blob };
+type Stop = Pick<StoreOption, "id" | "store_name">;
+type VisitLink = { auditId: string } | { auditId: null; next: Stop | null };
 class OutdatedDraft extends Error {}
 async function send<T>(url: string, body: unknown, method = "POST"): Promise<T> {
   const response = await fetch(url, {
@@ -68,6 +73,41 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
   const edited = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const url = "/api/fra-pilot/" + d.id;
+  const nextUrl = d.signedOff?.issued ? `audits/${d.source.auditId}/next-store` : null;
+  const [next, setNext] = useState<Stop | null>(null);
+  const [routeMessage, setRouteMessage] = useState("");
+  const [routeVersion, refreshRoute] = useState(0);
+  const [online, setOnline] = useState(true);
+  // Looking up the run must never delay or invalidate a successful sign-off.
+  // Opening a signed assessment or its PDF does not start another audit.
+  useEffect(() => {
+    if (!nextUrl) return;
+    let request = 0;
+    const checkRoute = () => {
+      const id = ++request;
+      setOnline(navigator.onLine);
+      if (!navigator.onLine) return;
+      api<Stop | null>(nextUrl)
+        .then(stop => {
+          if (id !== request) return;
+          setNext(stop);
+          setRouteMessage("");
+        })
+        .catch(() => {
+          if (id !== request) return;
+          setNext(null);
+          setRouteMessage("Couldn’t check your next store.");
+        });
+    };
+    checkRoute();
+    window.addEventListener("offline", checkRoute);
+    window.addEventListener("online", checkRoute);
+    return () => {
+      request++;
+      window.removeEventListener("offline", checkRoute);
+      window.removeEventListener("online", checkRoute);
+    };
+  }, [nextUrl, routeVersion]);
   const index = keys.indexOf(step);
   const stepName = (key: Step) => (key === "approval" && d.signedOff ? "Signed assessment" : steps[key]);
   function error(e: unknown) {
@@ -211,6 +251,48 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
       confirm(false);
       jump("approval");
     });
+  const continueRun = () =>
+    run("Opening next store", async () => {
+      if (!nextUrl || !next || !navigator.onLine) return;
+      setRouteMessage("");
+      try {
+        const link = await api<VisitLink>(nextUrl, "POST", { storeId: next.id, linkOnly: true });
+        if (link.auditId === null) {
+          setNext(link.next);
+          setRouteMessage(link.next
+            ? "Your route has changed. Check the new store below."
+            : "There are no more stores on this run.");
+          return;
+        }
+        window.location.assign("/audit-studio?audit=" + encodeURIComponent(link.auditId));
+      } catch (e) {
+        setRouteMessage(e instanceof Error && !(e instanceof TypeError)
+          ? e.message
+          : "Couldn’t open the next store. Check your connection and try again.");
+      }
+    });
+  const nextStore = nextUrl && (next || routeMessage) && (
+    <div className="space-y-2">
+      {routeMessage && <p role="status" className="text-sm">{routeMessage}</p>}
+      {next ? (
+        <NextStoreButton
+          name={next.store_name}
+          online={online}
+          busy={!!busy}
+          opening={busy === "Opening next store"}
+          onClick={continueRun}
+        />
+      ) : (
+        <button
+          className="studio-button"
+          disabled={!online || !!busy}
+          onClick={() => { setRouteMessage(""); refreshRoute(v => v + 1); }}
+        >
+          {online ? "Check route again" : "Reconnect to check route"}
+        </button>
+      )}
+    </div>
+  );
   const update = (patch: Partial<FraReview>) => edit(patch);
   const setCapture = (c: FraCapture) => edit({}, c);
   const canSign =
@@ -280,7 +362,10 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
               <h2 className="studio-display">{stepName(step)}</h2>
             </div>
           </div>
-          <fieldset className="fra-stack" disabled={!!busy}>
+          <fieldset
+            className={step === "approval" && nextStore ? "fra-stack fra-run-actions" : "fra-stack"}
+            disabled={!!busy}
+          >
             {step === "overview" ? (
               <Overview d={d} jump={jump} />
             ) : step === "photos" ? (
@@ -304,8 +389,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
                     {d.signedOff.issued ? (
                       <>
                         <p>
-                          The signed PDF was saved to {d.source.site.storeName}. The FRA tracker was updated
-                          with the assessment date of{" "}
+                          Signed PDF saved to {d.source.site.storeName}. FRA tracker updated for{" "}
                           {new Date(d.review.assessmentDate).toLocaleDateString("en-GB", {
                             timeZone: "Europe/London",
                           })}
@@ -325,6 +409,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
                 ) : !canSign ? (
                   <ChecksBeforeSigning d={d} jump={jump} />
                 ) : null}
+                {!viewer && nextStore}
                 <button className="studio-button studio-primary" onClick={openPdf}>
                   <FileText size={18} />
                   {d.signedOff ? "Open signed PDF" : preview ? "View draft PDF again" : "Preview draft PDF"}
@@ -411,6 +496,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
           url=""
           label={d.source.site.storeName}
           title={d.signedOff ? "Signed FRA" : "Draft FRA"}
+          actions={nextStore}
           downloadName={
             "FRA-" +
             d.source.site.storeCode +

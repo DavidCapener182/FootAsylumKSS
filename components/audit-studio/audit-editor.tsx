@@ -1,7 +1,7 @@
 "use client";
 
 import { visitFraEnabled } from "@/lib/audit-studio/config";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { NextStoreButton } from "./next-store-button";
 
 import { auditLabel } from "@/lib/audit/cycles";
 import { clientId } from "@/lib/audit-studio/client-id";
@@ -559,19 +559,13 @@ export function AuditEditor({
     }
   };
   const nextStoreButton = next && (
-    <button
-      type="button"
-      className="studio-button studio-next-store"
+    <NextStoreButton
+      name={next.store_name}
+      online={online}
+      busy={busy}
+      opening={openingStore}
       onClick={continueRun}
-      disabled={!online || busy}
-      aria-busy={openingStore}
-    >
-      <span>
-        <small>{openingStore ? "Opening…" : online ? "Next store" : "Reconnect to open"}</small>
-        {next.store_name}
-      </span>
-      {openingStore ? <Loader2 aria-hidden className="animate-spin" size={19} /> : <ArrowRight aria-hidden size={19} />}
-    </button>
+    />
   );
   const revise = async () => {
     setBusy(true);

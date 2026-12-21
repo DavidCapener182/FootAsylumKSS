@@ -8,6 +8,7 @@ import "./mobile-workspace.css";
 import { AuditLibrary } from "./audit-library";
 import type { NewAudit } from "./start-audit";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { api, ApiError, studioError } from "@/lib/audit-studio/client";
 import { clientId } from "@/lib/audit-studio/client-id";
@@ -16,7 +17,7 @@ import type { AuditBundle, DeviceDraft, StudioBootstrap } from "@/lib/audit-stud
 import { AuditEditor } from "./audit-editor";
 import { useVisitViewport } from "./use-visit-viewport";
 
-type Props = { initial?: StudioBootstrap; offline?: boolean };
+type Props = { initial?: StudioBootstrap; offline?: boolean; openingVisit?: boolean };
 
 function setAuditLocation(id?: string) {
   const url = new URL(window.location.href);
@@ -63,7 +64,7 @@ async function loadVisit(userId: string, id: string, created?: AuditBundle): Pro
     : cache(true);
 }
 
-export function AuditStudioWorkspace({ initial, offline = false }: Props) {
+export function AuditStudioWorkspace({ initial, offline = false, openingVisit = false }: Props) {
   useVisitViewport();
   const [data, setData] = useState(initial),
     [loading, setLoading] = useState(!initial),
@@ -226,6 +227,15 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
       setBusy(false);
     }
   };
+  if (loading && openingVisit)
+    return (
+      <div className="studio-surface audit-studio-editor">
+        <p role="status" className="studio-file-status">
+          <Loader2 size={24} className="animate-spin" aria-hidden />
+          Opening visit…
+        </p>
+      </div>
+    );
   if (active)
     return (
       <AuditEditor

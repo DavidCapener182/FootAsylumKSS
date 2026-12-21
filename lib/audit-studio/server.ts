@@ -195,17 +195,32 @@ export async function bootstrap(user: { id: string; name: string }) {
     template: template.data!.definition,
   };
 }
+// The FRA snapshot is frozen before publication. Use the live receipt and
+// route for both the button label and the check at the time of the tap.
+async function remainingRun(completedId: string, userId: string) {
+  const [source, stores] = await Promise.all([bundle(completedId), studioStores(userId)]);
+  return { stores, next: nextStoreOnRun(source, stores, userId) };
+}
+
+function stopLabel(next?: StoreOption) {
+  return next ? { id: next.id, store_name: next.store_name } : null;
+}
+
+export async function previewNextStore(completedId: string, userId: string) {
+  return stopLabel((await remainingRun(completedId, userId)).next);
+}
+
 export async function openNextStore(
   completedId: string,
   value: unknown,
   user: { id: string; name: string },
 ) {
-  const { storeId } = z.object({ storeId: uuid }).strict().parse(value);
-  const [source, stores] = await Promise.all([bundle(completedId), studioStores(user.id)]);
-  const next = nextStoreOnRun(source, stores, user.id);
+  const { storeId, linkOnly } = z.object({ storeId: uuid, linkOnly: z.boolean().optional() }).strict().parse(value);
+  const { stores, next } = await remainingRun(completedId, user.id);
   // A run can be edited while the PDF is open. Never silently substitute
   // a different stop for the one named on the button.
-  if (!next || next.id !== storeId) return { stores, visit: null };
+  if (!next || next.id !== storeId)
+    return linkOnly ? { auditId: null, next: stopLabel(next) } : { stores, visit: null };
 
   // Look beyond the library's recent reports and exclude cancelled drafts.
   const draft = await db()
@@ -222,7 +237,8 @@ export async function openNextStore(
     .limit(1)
     .maybeSingle();
   checked(draft.data, draft.error);
-  if (draft.data) return { stores, visit: await bundle(draft.data.id) };
+  // The FRA opens the editor by URL, so avoid transferring a complete visit twice.
+  if (draft.data) return linkOnly ? { auditId: draft.data.id } : { stores, visit: await bundle(draft.data.id) };
 
   if (!next.address?.trim())
     throw new StudioError("This store needs an address. Open the visit in Audit Studio to add it.");
@@ -236,7 +252,7 @@ export async function openNextStore(
     address: next.address,
     auditor: user.name,
   }, user, true);
-  return { stores, visit };
+  return linkOnly ? { auditId: visit.audit.id } : { stores, visit };
 }
 
 export async function createAudit(

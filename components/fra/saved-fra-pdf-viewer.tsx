@@ -51,7 +51,17 @@ export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 
         setLoading(false)
       }
     })
-    return () => { disposed = true; void task?.destroy() }
+    return () => {
+      disposed = true
+      const loading = task
+      if (!loading) return
+      // When someone leaves a local preview immediately, PDF.js can still be
+      // opening the blob. Terminating it mid-read throws in the shared worker.
+      // Let that read settle in the background. Remote downloads still cancel.
+      const release = () => loading.destroy()
+      if (url.startsWith('blob:')) void loading.promise.then(release, release)
+      else void release()
+    }
   }, [url, attempt, initialPage])
 
   useEffect(() => {
