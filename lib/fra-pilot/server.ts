@@ -1,7 +1,7 @@
 import "server-only";
 import { visitFraEnabled } from "../audit-studio/config";
 import { z } from "zod";
-import { bundle, studioAdmin, StudioError, uuid } from "@/lib/audit-studio/server";
+import { bundle, requireStudioUser, StudioError, uuid } from "@/lib/audit-studio/server";
 import { fromStoredInterviewDocument } from "@/lib/audit-studio/staff-interviews";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { AuditBundle } from "@/lib/audit-studio/types";
@@ -14,9 +14,9 @@ import {
 } from "./capture";
 import { visitSource, sourceReview, type FraDraft } from "./model";
 
-export async function fraAdmin() {
+export async function requireFraReviewer() {
   if (!visitFraEnabled()) throw new StudioError("Fire assessment reviews are disabled.", 404);
-  return studioAdmin();
+  return requireStudioUser();
 }
 
 const db = createAdminSupabaseClient;

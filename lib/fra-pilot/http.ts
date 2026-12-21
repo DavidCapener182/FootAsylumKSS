@@ -2,15 +2,15 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { StudioError, uuid } from "@/lib/audit-studio/server";
-import { fraAdmin } from "./server";
+import { requireFraReviewer } from "./server";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 type Context = { params: { id: string } };
-type Handler = (id: string, value: unknown, user: Awaited<ReturnType<typeof fraAdmin>>) => Promise<unknown>;
+type Handler = (id: string, value: unknown, user: Awaited<ReturnType<typeof requireFraReviewer>>) => Promise<unknown>;
 export function endpoint(handle: Handler) {
   return async (req: NextRequest, { params }: Context) => {
     try {
-      const user = await fraAdmin();
+      const user = await requireFraReviewer();
       const id = uuid.parse(params.id);
       if (req.headers.get("origin") !== req.nextUrl.origin)
         throw new StudioError("Request origin was not accepted.", 403);

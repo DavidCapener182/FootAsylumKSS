@@ -17,13 +17,7 @@ describe('role-aware product navigation', () => {
     expect(navItems.find((item) => item.href === '/privacy')?.section).toBe('Insights')
   })
 
-  it('gives field roles a route-focused mobile workspace', () => {
-    expect(getMobileTabItems('ops').map((item) => item.label)).toEqual([
-      'Today',
-      'Routes',
-      'Audits',
-      'Actions',
-    ])
+  it('keeps the client mobile workspace focused on stores', () => {
     expect(getMobileTabItems('client').map((item) => item.label)).toEqual([
       'Today',
       'Audits',
@@ -32,22 +26,27 @@ describe('role-aware product navigation', () => {
     ])
   })
 
-  it.each([true, false])('puts Audit Studio on the admin tab bar only when enabled (%s)', async (enabled) => {
+  it.each([true, false])('shows Audit Studio to the field team only when enabled (%s)', async (enabled) => {
     vi.stubEnv('NEXT_PUBLIC_AUDIT_STUDIO_ENABLED', String(enabled))
     vi.resetModules()
     try {
       const mobile = await import('./mobile-nav-config')
-      const tabs = mobile.getMobileTabItems('admin')
-      expect(tabs.map(item => item.href)).toEqual([
-        '/dashboard', '/route-planning', '/audit-tracker', enabled ? '/audit-studio' : '/actions',
-      ])
-      expect(tabs[3].label).toBe(enabled ? 'Audit Studio' : 'Actions')
-      const more = mobile.getMobileMoreItems('admin')
-      expect(more.filter(item => item.href === '/actions')).toHaveLength(enabled ? 1 : 0)
-      expect(more.some(item => item.href === '/audit-studio')).toBe(false)
-      expect(mobile.isPrimaryMobilePath('/audit-studio', 'admin')).toBe(enabled)
-      expect(mobile.isPrimaryMobilePath('/actions', 'admin')).toBe(!enabled)
-      expect(mobile.isPrimaryMobilePath('/audit-studio', 'ops')).toBe(false)
+      for (const role of ['admin', 'ops'] as const) {
+        const tabs = mobile.getMobileTabItems(role)
+        expect(tabs.map(item => item.href)).toEqual([
+          '/dashboard', '/route-planning', '/audit-tracker', enabled ? '/audit-studio' : '/actions',
+        ])
+        expect(tabs[3].label).toBe(enabled ? 'Audit Studio' : 'Actions')
+        const more = mobile.getMobileMoreItems(role)
+        expect(more.filter(item => item.href === '/actions')).toHaveLength(enabled ? 1 : 0)
+        expect(more.some(item => item.href === '/audit-studio')).toBe(false)
+        expect(mobile.isPrimaryMobilePath('/audit-studio', role)).toBe(enabled)
+        expect(mobile.isPrimaryMobilePath('/actions', role)).toBe(!enabled)
+      }
+      for (const role of ['client', 'area_manager', 'client_admin', 'readonly', 'pending', null] as const) {
+        const all = [...mobile.getMobileTabItems(role), ...mobile.getMobileMoreItems(role)]
+        expect(all.some(item => item.href === '/audit-studio')).toBe(false)
+      }
     } finally {
       vi.unstubAllEnvs()
       vi.resetModules()

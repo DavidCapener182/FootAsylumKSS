@@ -10,7 +10,7 @@ Original proposal prepared 20 September 2026.
 4. Preview the draft PDF, confirm the assessment date and evidence, then draw a separate signature and choose **Sign and save to store**. This locks the assessment, updates the FRA tracker using the assessment date, and attaches the signed PDF to the store. The signing time is recorded separately.
 5. The signed report and its store copy are checked before the tracker changes. A later assessment date already on the tracker blocks publication. If the store record changes after preview, reopen the draft and check a fresh preview. The previous report is retained in store history. Earlier review-only signatures never publish automatically.
 
-The workflow is available to Audit Studio administrators. Apply `supabase/migrations/20261221195622_audit_studio_fra_drafts.sql` and `supabase/migrations/20261221213418_issue_studio_fra.sql` in order before enabling it. Set `NEXT_PUBLIC_AUDIT_FRA_ENABLED=false` at build time to disable it. The handoff test runs against an isolated PGlite instance with `node scripts/audit-studio/test-fra-handoff.mjs` when the optional `@electric-sql/pglite` package is installed. Alternatively, set `PGLITE_MODULE` to its local entry point.
+Active Admin and Operations users can complete store visits, review fire assessments and sign them off in Audit Studio. Apply `supabase/migrations/20261221195622_audit_studio_fra_drafts.sql`, `supabase/migrations/20261221213418_issue_studio_fra.sql` and the migration ending in `_audit_studio_operations_access.sql` in order before enabling it. Set `NEXT_PUBLIC_AUDIT_FRA_ENABLED=false` at build time to disable it. The handoff test runs against an isolated PGlite instance with `node scripts/audit-studio/test-fra-handoff.mjs` when the optional `@electric-sql/pglite` package is installed. Alternatively, set `PGLITE_MODULE` to its local entry point.
 
 The original planning notes below describe the earlier pilot. The steps above describe the released workflow.
 
@@ -96,7 +96,7 @@ Proposed routes, **not currently implemented**:
 - `/audit-studio/fra-pilot/[draftId]` — missing facts, assessor review and report preview.
 - A separate pilot print endpoint using the current FRA presentation components.
 
-Pilot access is restricted to the existing appropriate administrative/FRA permissions. Route isolation alone is not sufficient: use a server-side feature flag and per-audit opt-in. Normal Audit Studio and current SafeHub import keep their existing behaviour.
+Admin and Operations accounts must be active. The server checks access and the feature flag on each request. Normal Audit Studio and current SafeHub import keep their existing behaviour.
 
 1. **Start the visit:** choose the store and the H&S + FRA pilot option. Existing site details appear once. Stable historical facts may be offered for confirmation.
 2. **Record the visit:** answer H&S checks and capture contextual FRA details beside them. Attach evidence once. Record actual findings and explicitly mark limitations.

@@ -5,7 +5,7 @@ import { EvidencePreviewButton } from '@/components/shared/evidence-preview-butt
 import Link from 'next/link'
 import { format } from 'date-fns'
 import type { UserRole } from '@/lib/auth'
-import { studioEnabled } from '@/lib/audit-studio/config'
+import { isStudioRole, studioEnabled } from '@/lib/audit-studio/config'
 import { can } from '@/lib/role-capabilities'
 import { AlertTriangle, ArrowRight, ArrowUpRight, Camera, ClipboardCheck, Flame, MapPin, Navigation } from 'lucide-react'
 import { OfflineStatus } from '@/components/offline/offline-status'
@@ -18,7 +18,7 @@ export function TodayMobile({ data, profileName, userRole }: { data: DashboardDa
   const audits = year ? `/audit-tracker?year=${year}` : '/audit-tracker'
   const canPlan = can(userRole, 'manageRoutePlanning')
   const schedule = canPlan ? (year ? `/route-planning?year=${year}` : '/route-planning') : '/calendar'
-  const showStudio = userRole === 'admin' && studioEnabled()
+  const showStudio = isStudioRole(userRole) && studioEnabled()
   const nextVisit = normaliseUpcomingVisits(Array.isArray(data.personalPlannedRoutes) ? data.personalPlannedRoutes : [])[0]
   const stores = normalisePriorityStores(data).slice(0, 3)
   const firstName = profileName?.trim().split(/\s+/)[0] || 'there'

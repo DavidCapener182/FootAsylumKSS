@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireRole } from "@/lib/auth";
+import { STUDIO_ROLES } from "@/lib/audit-studio/config";
 import { DraftLink } from "@/components/fra-pilot/draft-link";
-import { draftLinks, fraAdmin } from "@/lib/fra-pilot/server";
+import { draftLinks, requireFraReviewer } from "@/lib/fra-pilot/server";
 
 export const dynamic = "force-dynamic";
 export default async function Page() {
-  await requireRole(["admin"]);
-  await fraAdmin();
+  await requireRole(STUDIO_ROLES);
+  await requireFraReviewer();
   const visits = await draftLinks();
   return (
     <div className="studio-surface fra-queue fra-stack">

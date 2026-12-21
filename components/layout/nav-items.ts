@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import type { UserRole } from '@/lib/auth'
-import { studioEnabled } from '@/lib/audit-studio/config'
+import { STUDIO_ROLES, studioEnabled } from '@/lib/audit-studio/config'
 
 export type NavItem = {
   href: string
@@ -36,7 +36,7 @@ export const navItems: NavItem[] = [
   { href: '/dashboard', label: 'Today', icon: LayoutDashboard, section: 'Today' },
   { href: '/client-documents?kind=hs', label: 'H&S Audits', icon: ClipboardList, section: 'Assurance', allowedRoles: ['client_admin', 'area_manager'] },
   { href: '/audit-tracker', label: 'Audits', icon: ClipboardList, section: 'Assurance' },
-  ...(studioEnabled() ? [{ href: '/audit-studio', label: 'Audit Studio', icon: ClipboardList, section: 'Assurance' as const, adminOnly: true }] : []),
+  ...(studioEnabled() ? [{ href: '/audit-studio', label: 'Audit Studio', icon: ClipboardList, section: 'Assurance' as const, allowedRoles: STUDIO_ROLES }] : []),
   { href: '/fire-risk-assessment', label: 'Fire Risk Assessments', icon: Flame, section: 'Assurance' },
   { href: '/client-documents?kind=fra', label: 'Fire Risk Assessments', icon: Flame, section: 'Assurance', allowedRoles: ['client_admin', 'area_manager'] },
   { href: '/fra-action-plans', label: 'FRA Action Plans', icon: CheckSquare, section: 'Assurance', allowedRoles: ['admin', 'ops', 'client_admin', 'area_manager'] },

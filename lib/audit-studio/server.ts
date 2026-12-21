@@ -9,7 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { studioEnabled, visitFraEnabled } from "./config";
+import { isStudioRole, studioEnabled, visitFraEnabled } from "./config";
 import {
   TEMPLATE,
   STUDIO_BUCKET,
@@ -47,7 +47,7 @@ function checked<T>(data: T, error: { message: string } | null): T {
     );
   return data;
 }
-export async function studioAdmin() {
+export async function requireStudioUser() {
   if (!studioEnabled()) throw new StudioError("Audit Studio is disabled.", 404);
   const client = createClient();
   const {
@@ -63,8 +63,8 @@ export async function studioAdmin() {
     .select("role,account_status,full_name")
     .eq("id", user.id)
     .maybeSingle();
-  if (profile?.role !== "admin" || profile.account_status !== "active")
-    throw new StudioError("Active Admin access is required.", 403);
+  if (profile?.account_status !== "active" || !isStudioRole(profile.role))
+    throw new StudioError("You need an active Operations or Admin account to use Audit Studio.", 403);
   return { id: user.id, name: profile.full_name || user.email || "Auditor" };
 }
 export async function bundle(id: string): Promise<AuditBundle> {

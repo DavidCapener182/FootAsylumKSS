@@ -1,5 +1,12 @@
-// Audit Studio is available to admins unless explicitly disabled for a deployment.
-// Role checks remain enforced by the page, navigation and server actions.
+import type { UserRole } from "@/lib/auth";
+
+// The visit, evidence and FRA publication checks in Postgres use the same roles.
+export const STUDIO_ROLES: UserRole[] = ["admin", "ops"];
+
+export function isStudioRole(role?: UserRole | null) {
+  return !!role && STUDIO_ROLES.includes(role);
+}
+
 export function studioEnabled() {
   return process.env.NEXT_PUBLIC_AUDIT_STUDIO_ENABLED !== "false";
 }

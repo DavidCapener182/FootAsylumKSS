@@ -12,7 +12,7 @@ import path from "node:path";
 import { ZodError } from "zod";
 import {
   cancelAudit,
-  studioAdmin,
+  requireStudioUser,
   StudioError,
   bootstrap,
   bundle,
@@ -36,7 +36,7 @@ async function dispatch(
   { params }: { params: { path: string[] } },
 ) {
   try {
-    const user = await studioAdmin();
+    const user = await requireStudioUser();
     if (req.method !== "GET") {
       const origin = req.headers.get("origin");
       if (!origin || origin !== req.nextUrl.origin)

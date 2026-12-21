@@ -1,6 +1,6 @@
 # Audit Studio
 
-Audit Studio is an Admin-only workspace under Assurance. It is enabled by default. Set `NEXT_PUBLIC_AUDIT_STUDIO_ENABLED` to `false` to disable it. Drafts and practice audits stay outside live store scores. Confirming **Complete and publish** on a store audit freezes the report and attempts to publish it to the store tracker. A download has no effect on the tracker.
+Active Admin and Operations users can open Audit Studio under Assurance or from the mobile tab bar. Actions is available under More. It is enabled by default. Set `NEXT_PUBLIC_AUDIT_STUDIO_ENABLED` to `false` to disable it. Drafts and practice audits stay outside live store scores. Confirming **Complete and publish** on a store audit freezes the report and attempts to publish it to the store tracker. A download has no effect on the tracker.
 
 ## Workflow
 
@@ -24,7 +24,7 @@ Yes earns the check’s weight before any staff deduction. A failed store check 
 
 Open **Visit guide** beside the search box or from the save status inside a visit. The nine chapters have written steps that remain available in prepared visits. Online, auditors can play one chapter, play the full sequence or download the illustrated PDF. Recordings use a fictional practice store, example evidence and DEMO signatures. No publication occurs in the demonstration.
 
-The same Admin check as other studio requests protects `/api/audit-studio/guide/<filename>`. Only the named training assets in `docs/admin-guides/audit-studio` are served. Requests support single byte ranges for mobile playback. Do not include real audits, user information or private source documents in the training files. Keep each chapter below the limit tested in `guide-media.test.ts`. Update `visit-chapters.ts` with the steps and durations when refreshing a recording.
+The same account and role checks as other Studio requests protect `/api/audit-studio/guide/<filename>`. Only the named training assets in `docs/admin-guides/audit-studio` are served. Requests support single byte ranges for mobile playback. Do not include real audits, user information or private source documents in the training files. Keep each chapter below the limit tested in `guide-media.test.ts`. Update `visit-chapters.ts` with the steps and durations when refreshing a recording.
 
 ## Persistence and evidence
 
@@ -32,7 +32,7 @@ User-scoped IndexedDB retains the draft, template and files on the device. While
 
 Synchronisation uses revision checks, explicit conflict resolution, stable operation IDs and resumable uploads. A browser that supports Web Locks allows one editable tab per draft. Other tabs follow device saves and pick up the saved copy before editing becomes available. The library identifies device-only changes. Reopening the draft and reconnecting allows pending changes to sync.
 
-Each question accepts up to ten photos or supporting PDFs, with an overall 300-file limit and 25 MB per file. Evidence remains stored after completion. The private bucket restricts direct reads to active Admins and permits uploads only for reserved draft evidence paths. Server operations independently require an active Admin.
+Each question accepts up to ten photos or supporting PDFs, with an overall 300-file limit and 25 MB per file. Evidence remains stored after completion. The private bucket restricts direct reads to active Admins. Both roles can upload to a pending evidence reservation on an open draft. Operations users view evidence through the authenticated Studio API. The database migration ending in `_audit_studio_operations_access.sql` enables uploads, cancellation, publication and FRA sign-off for Operations.
 
 Completed audits and PDFs are frozen; corrections create linked revisions. PDFs include flagged findings from page two, the full introduction, manager Q&A, structured staff interviews, question photos, supporting PDFs and signatures. Interview summaries link to their full question rather than duplicating the full interview in every section. Downloads return the saved report.
 
@@ -48,9 +48,9 @@ Focused tests cover scoring, interviews, evidence limits, access gates, offline 
 
 Audits persist in `fa_audit_studio_audits`; structured manager, interview and previous-action reviews are stored in its validated document. The previous-action picker loads store-linked H&S actions and actions from its latest confirmed FRA. Only the selected reviews affect 16.03. A failed review yields No; unanswered reviews stay pending. Archived reports without linked actions still need manual review.
 
-When completing a store audit, the server verifies the frozen PDF hash, copies the PDF into private store storage, then calls the authenticated atomic publication function. That function requires `auth.uid()` to match an active Admin. It locks the store, rejects older visits, and makes retries idempotent. If publication fails, the completed report stays available. Use **Retry saving to store** on the completed audit. Practice audits cannot be published. Findings become store actions. Prior actions remain open until explicitly closed.
+When completing a store audit, the server verifies the frozen PDF hash, copies the PDF into private store storage, then calls the authenticated atomic publication function. That function requires `auth.uid()` to match the active Admin or Operations user publishing the visit. It locks the store, rejects older visits, and makes retries idempotent. If publication fails, the completed report stays available. Use **Retry saving to store** on the completed audit. Practice audits cannot be published. Findings become store actions. Prior actions remain open until explicitly closed.
 
-`fa_audit_studio_publications` records store assignment and `fa_store_audit_history` retains prior report references, dates and scores. Both have RLS and no direct client table access. Existing SharePoint documents stay in SharePoint; the migration does not import their bytes. History URLs are resolved through the Admin-only endpoint.
+`fa_audit_studio_publications` records store assignment and `fa_store_audit_history` retains prior report references, dates and scores. Both have RLS and no direct client table access. Existing SharePoint documents stay in SharePoint; the migration does not import their bytes. The authenticated Studio endpoint resolves history URLs.
 
 Audit numbering uses the visit's calendar year and restarts at 1 when the first new-year audit is published. Until that happens, prior H&S slots remain current. FRA fields are preserved independently. The existing tracker supports three numbered visits per year; linked corrections retain their visit number. Previous PDFs remain available in history. Legacy PDF replacement preserves history-linked files.
 
