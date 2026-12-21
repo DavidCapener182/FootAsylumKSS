@@ -170,6 +170,9 @@ export function StaffInterviews({
     if (inline && !topicId && !returnedFrom.current) return;
     const frame = requestAnimationFrame(() => {
       if (!body.current) return;
+      // A quick tap can start typing before the interview's opening frame.
+      const active = document.activeElement;
+      if (active?.matches("input, textarea, select") && body.current.contains(active)) return;
       const field = target?.topicId === topicId && target?.field;
       const element = field
         ? document.getElementById(`staff-detail-${field}`)

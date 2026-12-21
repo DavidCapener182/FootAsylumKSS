@@ -82,7 +82,9 @@
 .studio-index-items button[aria-current] { background: #e5f5cc; color: #1a3e22; font-weight: 650; }
 .studio-index-bottom { padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--studio-line); }
 .studio-section-sheet .studio-sheet-header { padding-block: 16px; }
-.studio-footer { position: sticky; bottom: 0; z-index: 2; flex: none; background: white; border-top: 1px solid var(--studio-line); padding: 10px 0 max(10px,env(safe-area-inset-bottom)); }
+/* The questions scroll in their own flex row. Sticky positioning can pull
+   this row up over Visit details in WebKit when the workspace is clipped. */
+.studio-footer { flex: none; background: white; border-top: 1px solid var(--studio-line); padding: 10px 0 max(10px,env(safe-area-inset-bottom)); }
 .studio-footer > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .studio-previous, .studio-section-button {
   min-height: 46px;
@@ -196,13 +198,7 @@
     overflow: clip;
   }
   .audit-studio-editor { inset-inline: 0; z-index: 40; }
-  .studio-sheet-header, .studio-sheet-footer {
-    position: sticky;
-    z-index: 1;
-    background: white;
-  }
-  .studio-sheet-header { top: 0; }
-  .studio-sheet-footer { bottom: 0; }
+  .studio-sheet-header { position: sticky; top: 0; z-index: 1; background: white; }
   .studio-index { flex: 1; height: auto; }
   .studio-sheet-body, .studio-scroll, .studio-index-items { overscroll-behavior-y: contain; }
 }

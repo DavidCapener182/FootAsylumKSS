@@ -652,6 +652,9 @@ test("visit details, terms, manager, staff and checks follow in order with a sta
   await page.getByLabel("Role", { exact: true }).fill("Supervisor");
   await profile.getByRole("button", { name: /Assembly point/ }).click();
   await entry.fill("Named the previous assembly point.");
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  await expect(entry).toBeFocused();
+  await expect(entry).toHaveValue("Named the previous assembly point.");
   await dialog.getByRole("button", { name: "No", exact: true }).click();
   await dialog.getByRole("button", { name: /Incorrect answer/ }).click();
   await dialog.getByLabel("What did they miss? (required)").fill("Incorrect location.");
@@ -832,14 +835,19 @@ test("a first aid interview updates 13.02 in a second tab, which can edit after 
   await expect(selected).toHaveCount(0);
   await page.locator("#staff-topic-first-aid").click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeInViewport({ ratio: 0.99 });
   await dialog.getByLabel("Colleague’s answer").fill("Knew how to call for help.");
-  await dialog.getByRole("button", { name: "Yes", exact: true }).click();
+  const yes = dialog.getByRole("button", { name: "Yes", exact: true });
+  await yes.click();
+  await expect(yes).toHaveAttribute("aria-pressed", "true");
   await expect(selected).toHaveText("Yes");
   await expect(selected).toBeDisabled();
   await expect(other.locator('[id="audit-question-13.01"] .studio-answer [aria-pressed=true]')).toHaveCount(
     0,
   );
-  await dialog.getByRole("button", { name: "No", exact: true }).click();
+  const no = dialog.getByRole("button", { name: "No", exact: true });
+  await no.click();
+  await expect(no).toHaveAttribute("aria-pressed", "true");
   await expect(selected).toHaveText("No");
   await expect(dialog.getByRole("button", { name: "Add details", exact: true })).toBeVisible();
   await button(page, "Add details").click();
@@ -918,9 +926,24 @@ test("Review names the missing due date and takes the auditor to the date itself
   await expect.poll(() => audit.document.responses["04.01"].action.dueDate).toBe("2026-12-28");
 });
 test("phone navigation stays pinned while jumping, scrolling, typing and interviewing", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
   await page.setViewportSize({ width: 390, height: 688 });
   await setup(page);
   await openDraft(page);
+  // Reproduce the signed-in workspace around the offline fixture. Its clipped
+  // wrapper can move a sticky footer below the title in portrait WebKit.
+  await page.locator(".audit-studio-editor").evaluate(editor => {
+    const main = document.createElement("main");
+    main.className = "workspace-main";
+    const wrapper = document.createElement("div");
+    wrapper.className = "main-content-wrapper";
+    editor.before(main);
+    main.append(wrapper);
+    wrapper.append(editor);
+  });
+  const footer = page.getByRole("navigation", { name: "Audit page navigation" });
+  await expect(footer).not.toHaveCSS("position", "sticky");
   const pinned = async (panel = false) => {
     await expect
       .poll(() =>
@@ -928,15 +951,26 @@ test("phone navigation stays pinned while jumping, scrolling, typing and intervi
           const node = (name: string) => document.querySelector(name)!.getBoundingClientRect();
           const viewport = window.visualViewport!;
           const top = node(inSheet ? ".studio-interviews .studio-sheet-header" : ".studio-toolbar").top;
-          const bottom = node(inSheet ? ".studio-interviews .studio-sheet-footer" : ".studio-footer").bottom;
+          const bar = node(inSheet ? ".studio-interviews .studio-sheet-footer" : ".studio-footer");
+          const content = node(inSheet ? ".studio-interviews .studio-sheet-body" : ".studio-scroll");
           return Math.max(
             Math.abs(top - viewport.offsetTop),
-            Math.abs(bottom - viewport.offsetTop - viewport.height),
+            Math.abs(bar.bottom - viewport.offsetTop - viewport.height),
+            Math.abs(bar.top - content.bottom),
           );
         }, panel),
       )
       .toBeLessThanOrEqual(1);
   };
+  await pinned();
+  await page.setViewportSize({ width: 440, height: 956 });
+  await pinned();
+  await footer.getByRole("button", { name: "Next" }).click();
+  await expect(title(page)).toHaveText("Assessment terms");
+  await pinned();
+  await footer.getByRole("button", { name: "Back" }).click();
+  await expect(title(page)).toHaveText("Visit details");
+  await page.setViewportSize({ width: 390, height: 688 });
   await pinned();
   await (await sections(page)).getByRole("button", { name: /Store manager Q&A/ }).click();
   await expect(title(page)).toHaveText("Store manager Q&A");
@@ -957,6 +991,7 @@ test("phone navigation stays pinned while jumping, scrolling, typing and intervi
   await button(page, "Start interview").click();
   const modal = page.getByRole("dialog");
   await expect(modal.getByRole("heading", { name: "Assembly point" })).toBeVisible();
+  await expect(modal.locator(".studio-sheet-footer")).not.toHaveCSS("position", "sticky");
   await modal.getByLabel("Colleague’s answer").fill("By the entrance");
   await modal.locator(".studio-sheet-body").evaluate(el => el.scrollTo(0, el.scrollHeight));
   await pinned(true);
@@ -964,6 +999,10 @@ test("phone navigation stays pinned while jumping, scrolling, typing and intervi
   await pinned(true);
   await modal.locator(".studio-sheet-body").evaluate(el => el.scrollTo(0, 0));
   await pinned(true);
+  await page.setViewportSize({ width: 390, height: 688 });
+  await pinned(true);
+  await expect(modal.getByLabel("Colleague’s answer")).toHaveValue("By the entrance");
+  expect(pageErrors).toEqual([]);
 });
 
 test("Visit guide opens from the library and its written steps work without a signal", async ({
