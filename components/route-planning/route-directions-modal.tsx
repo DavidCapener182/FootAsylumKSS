@@ -1,5 +1,6 @@
 'use client'
 
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import { useState, useEffect, useMemo } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -133,7 +134,7 @@ function estimateTravelTime(distanceMiles: number): number {
 
 function getScoreTextColor(score: number): string {
   if (score >= 90) return 'text-emerald-700'
-  if (score >= 80) return 'text-amber-700'
+  if (score >= AUDIT_PASS_MARK) return 'text-amber-700'
   return 'text-rose-700'
 }
 

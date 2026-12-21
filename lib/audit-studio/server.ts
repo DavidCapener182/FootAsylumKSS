@@ -9,7 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { studioEnabled } from "./config";
+import { studioEnabled, visitFraEnabled } from "./config";
 import {
   TEMPLATE,
   STUDIO_BUCKET,
@@ -20,6 +20,7 @@ import {
   emptyDocument,
 } from "./template";
 import { validateDocument } from "./validation";
+import { emptyCapture, referencedFiles, remapCapture } from "../fra-pilot/capture";
 import { completionIssues, scoreAudit } from "./scoring";
 import type {
   AuditBundle,
@@ -100,9 +101,23 @@ export async function bundle(id: string): Promise<AuditBundle> {
   // During rolling deployment the optional history migration can follow the app.
   if(publication.error && publication.error.code !== "PGRST205" && publication.error.code !== "42P01") checked(null,publication.error);
   if(history.error && history.error.code !== "PGRST205" && history.error.code !== "42P01") checked(null,history.error);
+  const document=fromStoredInterviewDocument(data.document);
+  const capture=document.fraCapture;
+  if(data.status==="draft"&&data.parent_id&&capture&&referencedFiles(capture).some(id=>!document.evidence.some(ref=>ref.id===id))){
+    const parent=await client.from("fa_audit_studio_audits").select("refs:document->evidence")
+      .eq("id",data.parent_id).eq("store_id",data.store_id).eq("status","completed").single();
+    checked(parent.data,parent.error);
+    const refs=parent.data?.refs as unknown as typeof document.evidence;
+    const ids=new Map(document.evidence.map(ref=>[ref.id,ref.id]));
+    if(refs?.length===document.evidence.length)refs.forEach((ref,i)=>{
+      const next=document.evidence[i];
+      if(next.questionId===ref.questionId&&next.caption===ref.caption&&next.location===ref.location)ids.set(ref.id,next.id);
+    });
+    document.fraCapture=remapCapture(capture,ids);
+  }
   return {
     publication: publication.data || null, history: history.data || [],
-    audit: { ...data, document: data.status === "draft" ? withCurrentInterviewScoring(fromStoredInterviewDocument(data.document)) : fromStoredInterviewDocument(data.document) } as AuditRecord,
+    audit: { ...data, document: data.status === "draft" ? withCurrentInterviewScoring(document) : document } as AuditRecord,
     template: t.data!.definition as StudioTemplate,
     evidence: (e.data || []).map((row) => ({
       ...row,
@@ -216,6 +231,7 @@ export async function createAudit(
     TEMPLATE,
   );
   document.purpose = input.purpose;
+  if (document.purpose === "store" && visitFraEnabled()) document.fraCapture = emptyCapture();
   const result = await client.from("fa_audit_studio_audits").insert({
     id: input.id,
     store_id: input.storeId,
@@ -239,6 +255,15 @@ export async function saveAudit(id: string, value: unknown) {
   const b = await bundle(id);
   const document = withCurrentInterviewScoring(validateDocument(input.document, b.template));
   document.purpose = b.audit.document.purpose || "practice";
+  // The final save also upgrades visits started before the FRA rollout.
+  // A stale client cannot opt a practice visit in or erase earlier fire notes.
+  if (document.purpose === "store" && (visitFraEnabled() || b.audit.document.fraCapture)) {
+    const prior=b.audit.document.fraCapture;
+    if (!document.fraCapture) {
+      const ids=new Map(document.evidence.map(file=>[file.id,file.id]));
+      document.fraCapture=prior ? remapCapture(prior,ids) : emptyCapture();
+    }
+  } else delete document.fraCapture;
   if(document.previousActionReviews?.length) {
     const {previousStoreActions} = await import("./store-records");
     const available = await previousStoreActions(id);

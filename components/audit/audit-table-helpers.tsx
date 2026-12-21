@@ -1,3 +1,4 @@
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import type { AuditRevisitFollowUp } from '@/lib/audit/revisit-follow-up'
 import { normalizeReportingAreaCode } from '@/lib/areas'
 import { Badge } from '@/components/ui/badge'
@@ -55,7 +56,7 @@ export function pctBadge(value: number | null) {
   const pct = Number(value)
   const tone =
     pct >= 90 ? 'bg-emerald-50 text-emerald-800 border-emerald-300' :
-    pct >= 80 ? 'bg-amber-50 text-amber-800 border-amber-300' :
+    pct >= AUDIT_PASS_MARK ? 'bg-amber-50 text-amber-800 border-amber-300' :
     'bg-rose-50 text-rose-800 border-rose-300'
   return (
     <Badge

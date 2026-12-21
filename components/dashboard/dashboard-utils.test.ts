@@ -8,16 +8,16 @@ function makeDashboardData(stores: Array<Record<string, unknown>>): DashboardDat
 }
 
 describe('normalisePriorityStores', () => {
-  it('labels completed low-scoring audits as revisits rather than second audits', () => {
+  it('requires revisits only below the H&S pass mark', () => {
     const stores = normalisePriorityStores(makeDashboardData([
       {
         storeId: 'bromborough',
         storeName: 'Bromborough',
-        latestAuditScore: 76.8,
+        latestAuditScore: 74.8,
         audit1Complete: true,
         audit2Complete: true,
         plannedDate: null,
-        drivers: ['Latest audit below pass threshold (77%)'],
+        drivers: ['Latest audit below pass threshold (74.8%)'],
       },
       {
         storeId: 'speke',
@@ -26,13 +26,13 @@ describe('normalisePriorityStores', () => {
         audit1Complete: true,
         audit2Complete: true,
         plannedDate: null,
-        drivers: ['Latest audit below pass threshold (79%)'],
+        drivers: ['Latest audit margin is narrow (79%)'],
       },
     ]))
 
     expect(stores.map((store) => [store.name, store.auditStatus])).toEqual([
       ['Bromborough', 'Revisit Required'],
-      ['Speke', 'Revisit Required'],
+      ['Speke', 'Audit 2 Complete'],
     ])
   })
 

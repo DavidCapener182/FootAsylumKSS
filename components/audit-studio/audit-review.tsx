@@ -1,5 +1,9 @@
 "use client";
 
+import { visitFraEnabled } from "@/lib/audit-studio/config";
+
+import { DraftLink } from "../fra-pilot/draft-link";
+
 import { useState, type ReactNode } from "react";
 import {
   ChevronDown,
@@ -95,6 +99,13 @@ function PublishedReport({
         Answers, signatures and evidence are read-only.
       </p>
       {!online && <p className="studio-notice">Reconnect to open the PDF or create a revision.</p>}
+      {visitFraEnabled() && store && bundle.audit.document.fraCapture && (
+        <div className="space-y-2 rounded-xl bg-[#edf4e8] p-3">
+          <strong>Fire risk assessment</strong>
+          <p>Check the answers, photos and recommendations before signing the separate FRA.</p>
+          <DraftLink id={bundle.audit.id} initial={bundle.fraDraft} online={online} />
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {store && !publication && (
           <button className={button} disabled={!online || busy} onClick={() => setConfirm("publish")}>
@@ -226,7 +237,7 @@ export function AuditReview({
             </h3>
             <p className="mt-2 text-sm leading-6 text-[var(--studio-text)]">
               {doc.purpose === "store"
-                ? "Finishing will create the PDF and send the score, actions and report to the store tracker."
+                ? "Finishing sends the score, actions and PDF to the store tracker." + (visitFraEnabled() ? " You’ll get a separate fire assessment draft to review." : "")
                 : "Finishing will create a practice PDF. This audit stays outside the store tracker."}
             </p>
             {saveMessage && <div className="mt-3">{saveMessage}</div>}

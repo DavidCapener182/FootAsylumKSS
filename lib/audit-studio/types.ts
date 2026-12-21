@@ -109,6 +109,7 @@ export type PreviousActionReview = PreviousAction & {
 };
 export type AuditDocument = {
   purpose?: "store" | "practice";
+  fraCapture?: import("../fra-pilot/capture").FraCapture;
   previousActionReviews?: PreviousActionReview[];
   interviewScoringVersion?: "derived-v1" | "graded-v2";
   optionalStaffSampling?: boolean;
@@ -149,6 +150,7 @@ export type AuditRecord = {
   report_error: string | null;
 };
 export type AuditBundle = {
+  fraDraft?: { id: string; signed: boolean } | { error: string };
   publicationError?: string;
   audit: AuditRecord;
   template: StudioTemplate;

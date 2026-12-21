@@ -24,6 +24,7 @@ const nextConfig = {
   },
   experimental: {
     outputFileTracingIncludes: {
+      '/api/fra-pilot/*/pdf': ['./components/fra-pilot/report.css', './public/kss-logo.png', './public/fra-*.png', './public/fire-*.png', './public/emergency-evacuation-flow.png'],
       "/api/audit-studio/*": ["./docs/audit-studio/*.jpg", "./docs/audit-studio/*.png", "./docs/audit-studio/safetyculture-introduction-v1.pdf", "./docs/admin-guides/audit-studio/*"],
       '/api/fra-reports/generate-pdf': ['./node_modules/pdf-parse/dist/pdf-parse/cjs/*', './node_modules/pdf-parse/dist/pdf-parse/esm/*', './node_modules/pdf-parse/dist/worker/pdf.worker.mjs', './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'],
       '/api/audit-pdfs/*': ['./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'],

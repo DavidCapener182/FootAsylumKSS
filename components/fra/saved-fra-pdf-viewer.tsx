@@ -6,8 +6,8 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 /** Display the saved bytes without relying on an embedded browser PDF plug-in. */
 export type PdfPageControls = { page: number; total: number; loading: boolean; goToPage: (page: number) => void }
 
-export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 1, renderControls }: {
-  url: string; label?: string; initialPage?: number; renderControls?: (controls: PdfPageControls) => ReactNode
+export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 1, onPageReady, renderControls }: {
+  url: string; label?: string; initialPage?: number; onPageReady?: (page: number) => void; renderControls?: (controls: PdfPageControls) => ReactNode
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
@@ -15,6 +15,16 @@ export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const onReady = useRef(onPageReady)
+  useEffect(() => { onReady.current = onPageReady }, [onPageReady])
+
+  // A keyed canvas starts blank. Mark it busy in the same update as the
+  // page change, before the browser has a chance to paint the next canvas.
+  function goToPage(next: number) {
+    if (!pdf || next === page || next < 1 || next > pdf.numPages || !Number.isInteger(next)) return
+    setLoading(true)
+    setPage(next)
+  }
 
   useEffect(() => {
     let disposed = false
@@ -58,7 +68,10 @@ export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 
       target.height = viewport.height
       render = pdfPage.render({ canvas: target, viewport })
       await render.promise
-      if (!disposed) setLoading(false)
+      if (!disposed) {
+        setLoading(false)
+        onReady.current?.(page)
+      }
     }).catch((reason) => {
       if (!disposed && reason?.name !== 'RenderingCancelledException') {
         setError('This PDF page could not be displayed. Retry or open the PDF in a new tab.')
@@ -69,16 +82,16 @@ export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 
   }, [pdf, page])
 
   return <section data-viewing-document={pdf && !error && !loading ? `${label} · page ${page} of ${pdf.numPages}` : undefined} aria-label={label} className="overflow-hidden rounded border bg-slate-100">
-    {renderControls ? renderControls({ page, total: pdf?.numPages || 0, loading, goToPage: setPage }) :
+    {renderControls ? renderControls({ page, total: pdf?.numPages || 0, loading, goToPage }) :
     <div className="sticky top-0 z-10 flex flex-wrap items-center justify-center gap-2 border-b bg-white p-3">
-      <button type="button" className="min-h-11 touch-manipulation rounded border px-3 py-1 disabled:opacity-40" disabled={!pdf || page <= 1 || loading} onClick={() => setPage(page - 1)}>Previous page</button>
+      <button type="button" className="min-h-11 touch-manipulation rounded border px-3 py-1 disabled:opacity-40" disabled={!pdf || page <= 1 || loading} onClick={() => goToPage(page - 1)}>Previous page</button>
       <label className="flex items-center gap-2">Page
         <input aria-label="PDF page number" type="number" min={1} max={pdf?.numPages || 1} value={page} disabled={!pdf || loading}
           className="w-16 rounded border px-2 py-1"
-          onChange={e => { const n = Number(e.target.value); if (pdf && Number.isInteger(n) && n >= 1 && n <= pdf.numPages) setPage(n) }} />
+          onChange={e => { const n = Number(e.target.value); goToPage(n) }} />
         <span>of {pdf?.numPages || '…'}</span>
       </label>
-      <button type="button" className="min-h-11 touch-manipulation rounded border px-3 py-1 disabled:opacity-40" disabled={!pdf || page >= pdf.numPages || loading} onClick={() => setPage(page + 1)}>Next page</button>
+      <button type="button" className="min-h-11 touch-manipulation rounded border px-3 py-1 disabled:opacity-40" disabled={!pdf || page >= pdf.numPages || loading} onClick={() => goToPage(page + 1)}>Next page</button>
     </div>}
     {error && <div role="alert" className="p-6 text-center text-red-800">
       <p>{error}</p>

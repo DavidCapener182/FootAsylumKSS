@@ -1,4 +1,4 @@
-import { completedAuditRevisit, latestAuditForRevisit, type RevisitAuditStore } from '@/lib/audit/revisit-follow-up'
+import { needsRevisitReport, latestAuditForRevisit, type RevisitAuditStore } from '@/lib/audit/revisit-follow-up'
 export interface RoutePlanningAuditStatus extends RevisitAuditStore {
   store_code?: string | null
   compliance_audit_1_date?: string | null
@@ -12,8 +12,7 @@ export function hasCompletedSecondAudit(store: RoutePlanningAuditStatus): boolea
 }
 
 export function requiresAuditRevisit(store: RoutePlanningAuditStatus): boolean {
-  const latest = latestAuditForRevisit(store)
-  return latest !== null && typeof latest.score === 'number' && Number.isFinite(latest.score) && latest.score < 80 && completedAuditRevisit(store) === null
+  return needsRevisitReport(store)
 }
 
 export function needsAuditVisit(store: RoutePlanningAuditStatus): boolean {

@@ -1,5 +1,8 @@
 "use client";
 
+import { visitFraEnabled } from "@/lib/audit-studio/config";
+
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
@@ -10,6 +13,7 @@ import {
   ClipboardList,
   CloudOff,
   FileCheck2,
+  Flame,
   FileText,
   Loader2,
   MoreHorizontal,
@@ -319,6 +323,11 @@ export function AuditLibrary({
             <VisitHelp online={online} />
           </div>
         </div>
+        {visitFraEnabled() && online && data && (tab === "completed" || completed.some(e => e.audit.document.purpose === "store" && e.audit.document.fraCapture)) && (
+          <Link className="studio-button" prefetch={false} href="/audit-studio/fra-pilot">
+            <Flame size={17} /> Fire risk assessments <ArrowRight size={16} />
+          </Link>
+        )}
         {next && !plannedDraft && (
           <button
             type="button"

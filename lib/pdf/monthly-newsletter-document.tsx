@@ -1,3 +1,4 @@
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import React from 'react'
 import fs from 'fs'
 import path from 'path'
@@ -572,7 +573,7 @@ function scoreColor(score: number | null): string {
   if (typeof score !== 'number') return '#64748b'
   if (score >= 90) return '#059669'
   if (score >= 85) return '#0284c7'
-  if (score >= 80) return '#d97706'
+  if (score >= AUDIT_PASS_MARK) return '#d97706'
   return '#dc2626'
 }
 

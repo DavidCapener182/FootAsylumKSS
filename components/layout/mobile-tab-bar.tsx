@@ -94,7 +94,7 @@ export function MobileTabBar({ userRole }: { userRole?: UserRole | null }) {
     }
   }, [moreOpen])
 
-  if (isCmpSection || isEmpSection || currentPath === '/audit-studio') {
+  if (isCmpSection || isEmpSection || currentPath === '/audit-studio' || currentPath.startsWith('/audit-studio/')) {
     return null
   }
 

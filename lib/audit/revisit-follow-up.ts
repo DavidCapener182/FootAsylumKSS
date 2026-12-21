@@ -1,3 +1,5 @@
+import { isBelowAuditPassMark } from './thresholds'
+
 /** Safe presentation metadata only; never contains storage paths for new evidence. */
 export type AuditRevisitOriginal = {
   id: string
@@ -29,7 +31,7 @@ export function latestAuditForRevisit(store: RevisitAuditStore) {
 /** Match the exact current snapshot, including its PDF pointer; old revisions cannot complete a newer requirement. */
 export function completedAuditRevisit(store: RevisitAuditStore): AuditRevisitOriginal | null {
   const latest = latestAuditForRevisit(store)
-  if (!latest || typeof latest.score !== 'number' || !Number.isFinite(latest.score) || latest.score >= 80 || store.audit_revisit_follow_up?.status !== 'available') return null
+  if (!latest || !isBelowAuditPassMark(latest.score) || store.audit_revisit_follow_up?.status !== 'available') return null
   // An omitted pointer is unknown, not evidence that the current PDF is null.
   if (latest.pdfPath === undefined) return null
   return store.audit_revisit_follow_up.originals.find(original => original.documentCount > 0
@@ -48,6 +50,5 @@ export function revisitHistoryHref(storeId: string) {
 /** A missing or unavailable evidence history must not silently clear a failed visit. */
 export function needsRevisitReport(store: RevisitAuditStore): boolean {
   const latest = latestAuditForRevisit(store)
-  return !!latest && typeof latest.score === 'number' && Number.isFinite(latest.score)
-    && latest.score < 80 && !completedAuditRevisit(store)
+  return !!latest && isBelowAuditPassMark(latest.score) && !completedAuditRevisit(store)
 }

@@ -3,6 +3,7 @@ import { MANAGER_MARKS } from "./manager-questions";
 import { interviewPrompts } from "./staff-interviews";
 import { interviewTopics, SUPPORTING_COUNT } from "./interview-plan";
 import { z } from "zod";
+import { fraCaptureSchema, referencedFiles } from "../fra-pilot/capture";
 import type { StudioTemplate } from "./types";
 import {
   SITE_EVIDENCE_IDS,
@@ -30,6 +31,7 @@ const signature = z
 export const documentSchema = z
   .object({
     purpose: z.enum(["store", "practice"]).optional(),
+    fraCapture: fraCaptureSchema.optional(),
     previousActionReviews: z.array(z.object({
       id: z.string().min(1).max(180), kind: z.enum(["H&S", "FRA"]), title: text, detail: text,
       date: z.string().max(40), status: z.string().max(80), reportPath: text.optional(),
@@ -150,6 +152,11 @@ export function validateDocument(value: unknown, template: StudioTemplate) {
     throw new Error("Evidence references an unknown question.");
   if (new Set(doc.evidence.map((e) => e.id)).size !== doc.evidence.length)
     throw new Error("Duplicate evidence references.");
+  if (doc.fraCapture) {
+    const files = new Set(doc.evidence.map(e => e.id));
+    if (doc.purpose !== "store" || referencedFiles(doc.fraCapture).some(id => !files.has(id)))
+      throw new Error("Fire assessment evidence must belong to this store visit.");
+  }
   const prompts = new Set(interviewPrompts(template).map(p => p.id as string));
   if (new Set((doc.staffInterviews || []).map(s => s.id)).size !== (doc.staffInterviews || []).length) throw new Error("Duplicate staff interview.");
   const allocated = (doc.staffInterviews || []).flatMap(person => person.supportingTopicIds || []);

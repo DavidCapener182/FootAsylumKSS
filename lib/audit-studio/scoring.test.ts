@@ -117,15 +117,16 @@ describe("Audit Studio versioned scoring", () => {
       outcome: "Pending",
     });
   });
-  it("blocked required escape route is Fail despite a high percentage", () => {
+  it("keeps a blocked exit visible without failing a high-scoring audit", () => {
     const doc = answered();
     doc.responses["15.01"].answer = "no";
     expect(scoreAudit(TEMPLATE, doc)).toMatchObject({
       percentage: 107 / 112 * 100,
-      outcome: "Fail",
+      outcome: "Pass with recommendations",
+      reasons: expect.arrayContaining([expect.stringContaining("15.01")]),
     });
   });
-  it("an overall score below 80 fails even when safety verification is pending", () => {
+  it("unverified safety evidence stays pending unless the total is below 75", () => {
     const doc = answered();
     for (const q of TEMPLATE.sections[14].checks)
       doc.responses[q.id] = {
@@ -135,7 +136,7 @@ describe("Audit Studio versioned scoring", () => {
       };
     expect(scoreAudit(TEMPLATE, doc)).toMatchObject({
       percentage: 87 / 112 * 100,
-      outcome: "Fail",
+      outcome: "Pending",
     });
     doc.responses["09.02"].answer = "no";
     expect(scoreAudit(TEMPLATE, doc).outcome).toBe("Fail");
@@ -149,7 +150,7 @@ describe("Audit Studio versioned scoring", () => {
     };
     expect(scoreAudit(TEMPLATE, doc).outcome).toBe("Pending");
   });
-  it("pending safety verification takes priority over section recommendations at 80 or above", () => {
+  it("pending safety verification takes priority over section recommendations at 75 or above", () => {
     const doc = answered();
     doc.responses["09.02"].answer = "no";
     doc.responses["07.02"] = {
@@ -159,8 +160,8 @@ describe("Audit Studio versioned scoring", () => {
     };
     expect(scoreAudit(TEMPLATE, doc).outcome).toBe("Pending");
   });
-  it.each([80, 79])(
-    "uses the exact overall 80 threshold for %s percent",
+  it.each([94,80,79,75,74])(
+    "uses the exact overall 75 threshold for %s percent",
     (earned) => {
       const template = {
         ...TEMPLATE,
@@ -178,12 +179,12 @@ describe("Audit Studio versioned scoring", () => {
       const doc = emptyDocument();
       doc.responses.A = { ...emptyResponse(), answer: "yes" };
       doc.responses.B = { ...emptyResponse(), answer: "no" };
-      expect(scoreAudit(template, doc).outcome).toBe(
-        earned === 80 ? "Pass with recommendations" : "Fail",
-      );
+      const score = scoreAudit(template, doc);
+      expect(score.outcome).toBe(earned >= 75 ? "Pass with recommendations" : "Fail");
+      expect(score.reasons.some(reason => reason.includes("Revisit required"))).toBe(earned < 75);
     },
   );
-  it("explicit verified serious danger overrides percentage", () => {
+  it("keeps an explicit danger warning and required action without overriding the percentage", () => {
     const doc = answered();
     doc.responses["11.01"] = {
       ...emptyResponse(),
@@ -191,17 +192,21 @@ describe("Audit Studio versioned scoring", () => {
       danger: true,
       dangerReason: "Test serious danger",
     };
-    expect(scoreAudit(TEMPLATE, doc).outcome).toBe("Fail");
+    expect(scoreAudit(TEMPLATE, doc)).toMatchObject({
+      outcome: "Pass with recommendations",
+      reasons: expect.arrayContaining([expect.stringContaining("Test serious danger")]),
+    });
+    expect(completionIssues(TEMPLATE, doc).some(i => i.questionId === "11.01" && i.message.includes("owner"))).toBe(true);
   });
-  it("compares 79.999 before rounding to 80.00", () => {
+  it("compares 74.999 before rounding to 75.00", () => {
     const template = {
       ...TEMPLATE,
       sections: [
         {
           ...TEMPLATE.sections[3],
           checks: [
-            { id: "A", question: "A", weight: 79999 },
-            { id: "B", question: "B", weight: 20001 },
+            { id: "A", question: "A", weight: 74999 },
+            { id: "B", question: "B", weight: 25001 },
           ],
         },
       ],

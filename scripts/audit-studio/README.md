@@ -18,4 +18,4 @@ For meeting packs:
 - Render and inspect every report, verify the percentages with the shared scorer, and check email attachment bytes against the final files.
 - Keep client snapshots, original reports, generated reports and email attachments out of git.
 
-The proposed pass threshold remains 80%, subject to review of question weights before rollout. A core section below 70% leads to recommendations when the overall score passes. Existing critical-failure rules remain unchanged. Presentation requests do not change live scoring or verification requirements.
+An overall H&S score below 75% requires a revisit. A score of exactly 75% meets the pass mark. A core section below 70% leads to recommendations when the overall score passes. Urgent findings remain visible with required actions. Outstanding safety verification can leave the result pending.

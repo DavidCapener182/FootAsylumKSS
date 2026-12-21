@@ -51,12 +51,9 @@ describe('shared planning rounds', () => {
   it('shows only the selected year’s revisits without resetting scores or hiding a later failure', () => {
     expect(revisitInYear(failed, 2026)).toBe(true)
     expect(revisitInYear(failed, 2027)).toBe(false)
-    expect(
-      revisitInYear(
-        { ...failed, compliance_audit_3_date: '2027-02-01', compliance_audit_3_overall_pct: 75 },
-        2027,
-      ),
-    ).toBe(true)
+    const latest = { ...failed, compliance_audit_3_date: '2027-02-01', compliance_audit_3_overall_pct: 75 }
+    expect(revisitInYear(latest, 2027)).toBe(false)
+    expect(revisitInYear({ ...latest, compliance_audit_3_overall_pct: 74.99 }, 2027)).toBe(true)
     expect(availableForRoute(failed, 2027, 2026)).toBe(true)
   })
   it('validates UK dates including the first day of a new round', () => {

@@ -9,13 +9,13 @@ describe('route planning store eligibility', () => {
     expect(hasCompletedSecondAudit(store)).toBe(false)
     expect(needsAuditVisit(store)).toBe(true)
   })
-  it.each([0, 76.84, 79, 79.17])('requires a revisit for a second audit scoring %s', score => {
+  it.each([0, 70, 74.99, 74.999])('requires a revisit for a second audit scoring %s', score => {
     const store = { ...firstAudit, compliance_audit_2_date: '2026-09-02', compliance_audit_2_overall_pct: score }
     expect(hasCompletedSecondAudit(store)).toBe(true)
     expect(needsAuditVisit(store)).toBe(true)
     expect(requiresAuditRevisit(store)).toBe(true)
   })
-  it.each([80, 95.96])('excludes a completed passing second audit scoring %s', score => {
+  it.each([75, 76.84, 79, 79.17, 80, 94.86, 95.96])('excludes a completed passing second audit scoring %s', score => {
     const store = { ...firstAudit, compliance_audit_1_overall_pct: 70, compliance_audit_2_date: '2026-09-02', compliance_audit_2_overall_pct: score }
     expect(needsAuditVisit(store)).toBe(false)
     expect(requiresAuditRevisit(store)).toBe(false)

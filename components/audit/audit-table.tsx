@@ -1,5 +1,6 @@
 'use client'
 
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import type { ReactNode } from 'react'
 import { auditLabel as formatCycleAuditLabel } from '@/lib/audit/cycles'
 
@@ -404,12 +405,12 @@ export function AuditTable({
       const audit1Date = row.compliance_audit_1_date
 
       if (typeof audit1Score === 'number') {
-        if (audit1Score > 80 && isWithinMonths(audit1Date, HS_AUDIT_INTERVAL_MONTHS)) {
+        if (audit1Score >= AUDIT_PASS_MARK && isWithinMonths(audit1Date, HS_AUDIT_INTERVAL_MONTHS)) {
           const confirmed = window.confirm(
             `${row.store_name} scored ${audit1Score.toFixed(1)}% on Audit 1 within the last ${HS_AUDIT_INTERVAL_MONTHS} months.\n\nConfirm this is an actual second audit.`
           )
           if (!confirmed) return
-        } else if (audit1Score < 80 && isWithinMonths(audit1Date, 2)) {
+        } else if (audit1Score < AUDIT_PASS_MARK && isWithinMonths(audit1Date, 2)) {
           isRevisit = true
         }
       }
@@ -822,7 +823,7 @@ export function AuditTable({
     const planSent = auditNumber === 1 ? row.action_plan_1_sent : row.action_plan_2_sent
     const complete = hasCompletedAudit(row, auditNumber)
     const archiveFolder = getAuditSharePointFolder(row.store_code, row.store_name)
-    const scoreTone = score === null ? 'unscored' : score >= 90 ? 'good' : score >= 80 ? 'watch' : 'attention'
+    const scoreTone = score === null ? 'unscored' : score >= 90 ? 'good' : score >= AUDIT_PASS_MARK ? 'watch' : 'attention'
 
     return (
       <div className="audit-record">
@@ -1287,7 +1288,7 @@ export function AuditTable({
           <div className="space-y-4 py-2">
             {addAuditState?.auditNumber === 2 && addAuditState.isRevisit ? (
               <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                This will be saved as a revisit second audit (Audit 1 was below 80% within the last 2 months).
+                This will be saved as a revisit second audit (Audit 1 was below {AUDIT_PASS_MARK}% within the last 2 months).
               </div>
             ) : null}
             <div className="space-y-1">

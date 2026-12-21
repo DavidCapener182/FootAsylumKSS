@@ -1,4 +1,5 @@
 import { answerBeforeDeductions, questionEarned, staffDeduction, effectiveResponse, interviewNotes, interviewIssues, isInterviewDerived } from "./staff-interviews";
+import { AUDIT_PASS_MARK } from "../audit/thresholds";
 import { CORE_SECTIONS, LIFE_SAFETY_IDS } from "./template";
 import type { AuditDocument, ScoreResult, SiteDetails, StaffInterviewTarget, StudioTemplate } from "./types";
 
@@ -7,7 +8,7 @@ export function scoreAudit(
   template: StudioTemplate,
   document: AuditDocument,
 ): ScoreResult {
-  const failures: string[] = [],
+  const warnings: string[] = [],
     pending: string[] = [],
     recommendations: string[] = [];
   const sections = template.sections.map((section) => {
@@ -31,13 +32,11 @@ export function scoreAudit(
       if (!r.verified && LIFE_SAFETY_IDS.has(q.id)) unverified += q.weight;
       if (!r.verified && LIFE_SAFETY_IDS.has(q.id))
         pending.push(`${q.id}: safety evidence not verified`);
-      if (q.id === "15.01" && r.answer === "no" && r.verified)
-        failures.push(
-          "A required escape route or final exit is not clear and usable.",
-        );
-      // Door propping alone is handled by its four-point deduction, never the danger override.
+      // Keep safety findings prominent and require their actions independently of the overall result.
       if (r.danger && q.id !== "15.02" && r.verified)
-        failures.push(`${q.id}: immediate serious danger — ${r.dangerReason}`);
+        warnings.push(`${q.id}: immediate serious danger — ${r.dangerReason}`);
+      else if (q.id === "15.01" && r.answer === "no" && r.verified)
+        warnings.push("15.01: A required escape route or final exit was obstructed. Check the action taken.");
     }
     const core = CORE_SECTIONS.has(section.page);
     if (core && !unanswered && applicable > 0 && earned * 100 < 70 * applicable)
@@ -66,20 +65,21 @@ export function scoreAudit(
     pending.push("Complete the recorded staff interviews and practical check details.");
   if (!applicable)
     pending.push("No scored checks apply; no percentage can be issued.");
-  if (answered === total && applicable && earned * 100 < 80 * applicable)
-    failures.push("Overall score is below the 80% pass mark.");
+  const revisit = answered === total && applicable > 0 && earned * 100 < AUDIT_PASS_MARK * applicable;
+  if (revisit)
+    warnings.unshift(`Revisit required. The overall score is below ${AUDIT_PASS_MARK}%.`);
   return {
     earned,
     applicable,
     percentage: applicable ? (earned / applicable) * 100 : null,
-    outcome: failures.length
+    outcome: revisit
       ? "Fail"
       : pending.length
         ? "Pending"
-        : recommendations.length
+        : warnings.length || recommendations.length
           ? "Pass with recommendations"
           : "Pass",
-    reasons: [...failures, ...pending, ...recommendations],
+    reasons: [...warnings, ...pending, ...recommendations],
     answered,
     total,
     sections,
@@ -174,7 +174,7 @@ export function reviewDetails(template: StudioTemplate, doc: AuditDocument): Rev
       )
         add(
           q.id,
-          "A serious danger must be a verified failure with a reason. Door propping alone is not an automatic fail.",
+          "Record a serious danger against a verified No and explain the action taken. Record a propped door separately.",
         );
     }
   if (!doc.signOff.auditorSignature)

@@ -1,4 +1,5 @@
 import { completeAndPublishAudit } from '@/lib/audit-studio/complete-and-publish';
+import { attachDraft, retryDraft } from '@/lib/fra-pilot/server';
 import { auditReportFilename } from "@/lib/audit-studio/report-filename";
 import { visitGuideMedia } from "@/lib/audit-studio/guide-media";
 import {createAdminSupabaseClient} from "@/lib/supabase/admin";
@@ -98,7 +99,8 @@ async function dispatch(
         if(signed.error || !signed.data) throw new StudioError("The retained report could not be opened.",503);
         return NextResponse.redirect(signed.data.signedUrl);
       }
-      else if(id && operation === "publish" && req.method === "POST") result = await publishToStore(id, await body(), user);
+      else if(id && operation === "publish" && req.method === "POST") result = await attachDraft(await publishToStore(id, await body(), user));
+      else if(id && operation === "fra" && req.method === "POST") result = await retryDraft(id);
       else if (id && !operation && req.method === "GET")
         result = await bundle(id);
       else if (id && !operation && req.method === "PUT")

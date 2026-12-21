@@ -1,5 +1,9 @@
 "use client";
 
+import { visitFraEnabled } from "@/lib/audit-studio/config";
+
+import { DraftLink } from "../fra-pilot/draft-link";
+
 import { useState } from "react";
 import { AlertTriangle, ChevronDown, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -156,6 +160,9 @@ export function CompletedViewer({
             <button className={button} onClick={close}>
               Review store saving options
             </button>
+          )}
+          {visitFraEnabled() && purpose === "store" && audit.document.fraCapture && (
+            <DraftLink id={audit.id} initial={bundle.fraDraft} />
           )}
         </>
       }

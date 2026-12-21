@@ -1,5 +1,6 @@
 'use client'
 
+import { isBelowAuditPassMark } from '@/lib/audit/thresholds'
 import { AlertTriangle, CheckCircle2, Navigation, Users } from 'lucide-react'
 import { cn, formatPercent } from '@/lib/utils'
 import type { CompletedStore, PlannedRoute } from '@/app/actions/calendar'
@@ -73,8 +74,8 @@ export function CalendarDayEvent({ type, data, date, onClick, isMobile = false }
   const store = data as CompletedStore
   const score = getCompletedScoreForDate(store, date)
   const hasFailedAudit =
-    (store.audit1Pct !== null && store.audit1Pct < 80) ||
-    (store.audit2Pct !== null && store.audit2Pct < 80) ||
+    (isBelowAuditPassMark(store.audit1Pct)) ||
+    (isBelowAuditPassMark(store.audit2Pct)) ||
     (store.fraPct !== null && store.fraPct < 80)
 
   const bgClass = hasFailedAudit ? 'bg-red-50' : 'bg-emerald-50'

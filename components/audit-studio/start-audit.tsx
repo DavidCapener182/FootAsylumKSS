@@ -1,5 +1,7 @@
 "use client";
 
+import { visitFraEnabled } from "@/lib/audit-studio/config";
+
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -233,7 +235,7 @@ export function StartAudit({
                 </div>
                 <p className="mt-2 text-[13px] leading-5 text-slate-600" aria-live="polite">
                   {purpose === "store"
-                    ? "Completing this audit adds its score, actions and PDF to the store tracker."
+                    ? "Completing this visit saves the score, actions and PDF to the store tracker." + (visitFraEnabled() ? " A fire risk assessment draft will be ready for review." : "")
                     : "Practice reports stay in Audit Studio and leave the store tracker unchanged."}
                 </p>
               </fieldset>

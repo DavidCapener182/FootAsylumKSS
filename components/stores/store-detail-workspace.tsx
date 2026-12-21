@@ -1,5 +1,6 @@
 'use client'
 
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import { AuditRevisits } from '@/components/stores/audit-revisits'
 import { WorkspaceMetrics } from '@/components/product/workspace-metrics'
 import Link from 'next/link'
@@ -70,7 +71,7 @@ interface StoreDetailWorkspaceProps {
 
 function getScoreColor(score: number) {
   if (score >= 90) return 'text-green-700'
-  if (score >= 80) return 'text-amber-600'
+  if (score >= AUDIT_PASS_MARK) return 'text-amber-600'
   return 'text-red-600'
 }
 

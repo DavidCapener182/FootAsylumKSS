@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { AuditBundle, StudioQuestion } from "./types";
+import { AUDIT_PASS_MARK } from "../audit/thresholds";
 import { scoreAudit, formatScore } from "./scoring";
 import { responseNotes } from "./practical-checks";
 import { MANAGER_QUESTION_GROUPS, managerMarksFor, managerReferenceNotes } from "./manager-questions";
@@ -503,12 +504,16 @@ export async function generateReport(
     (r) => r.answer && r.answer !== "na" && !r.verified,
   ).length;
   line(
-    options.presentation && !unverifiedCount ? `${failedCount} ${failedCount === 1 ? "finding" : "findings"} requiring action` : `${failedCount} failed checks · ${unverifiedCount} not verified`,
+    `${failedCount} ${failedCount === 1 ? "finding" : "findings"} requiring action${unverifiedCount ? ` · ${unverifiedCount} not verified` : ""}`,
     M + 185,
     y - 37,
     9,
     regular,
     muted,
+  );
+  line(
+    `Pass mark ${AUDIT_PASS_MARK}% · ${score.outcome === "Fail" ? "Revisit required" : score.outcome === "Pending" ? "Awaiting verification" : "No revisit required"}`,
+    M + 185, y - 51, 9, bold, outcomeColor,
   );
   y -= 78;
   detailRow("Prepared by", doc.site.auditor);
@@ -521,9 +526,7 @@ export async function generateReport(
   paragraph(
     score.reasons.length
       ? score.reasons.join("\n")
-      : options.presentation
-        ? "Meets the overall pass mark and core-section targets. Complete the recorded actions."
-        : "Meets the 80% overall pass mark and 70% core-section targets. No confirmed critical failure or outstanding safety verification.",
+      : `Meets the ${AUDIT_PASS_MARK}% overall pass mark and 70% core-section targets. Complete the recorded actions.`,
     9,
   );
   heading("Section scores");
@@ -574,7 +577,7 @@ export async function generateReport(
     bold,
     muted,
   );
-  if (!findings.length) paragraph("No failed checks recorded.");
+  if (!findings.length) paragraph("No findings requiring action.");
   for (const q of findings) {
     const r = doc.responses[q.id];
     ensure(100);
@@ -628,7 +631,8 @@ export async function generateReport(
       s.checks.length
         ? `${sectionScore.earned}/${sectionScore.applicable} · ${formatScore(sectionScore.percentage)}`
         : "",
-      110,
+      // Keep the heading and both signatures on the same page when possible.
+      s.page === 17 ? (doc.signOff.representativeSignature ? 310 : 205) : 110,
     );
     if (sectionScore.core && !options.presentation)
       paragraph("Core section · 70% target", 8, regular, muted);

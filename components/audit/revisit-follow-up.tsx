@@ -1,3 +1,4 @@
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import { EvidencePreviewButton } from '@/components/shared/evidence-preview-button'
 import { needsRevisitReport, completedAuditRevisit, revisitEvidenceHref, revisitHistoryHref, type AuditRevisitFollowUp, type RevisitAuditStore } from '@/lib/audit/revisit-follow-up'
 const date = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
@@ -10,7 +11,7 @@ export function RevisitFollowUp({ store, onUpload }: { store: RevisitAuditStore 
   const summary = store.audit_revisit_follow_up
   const needsReport = needsRevisitReport(store)
   const prompt = needsReport ? <div className="space-y-1 text-xs">
-    <p className="font-semibold text-amber-800">Revisit report required · below 80%</p>
+    <p className="font-semibold text-amber-800">Revisit report required · below {AUDIT_PASS_MARK}%</p>
     {onUpload && <button type="button" onClick={onUpload} className="inline-flex min-h-11 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 font-semibold text-amber-900">Upload revisit report</button>}
   </div> : null
   if (!summary) return prompt

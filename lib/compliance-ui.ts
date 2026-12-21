@@ -1,3 +1,4 @@
+import { isBelowAuditPassMark } from '@/lib/audit/thresholds'
 import { isHistoricalStoreAction } from '@/lib/actions/action-history'
 export type StoreComplianceLevel = 'green' | 'amber' | 'red' | 'grey'
 
@@ -125,7 +126,7 @@ export function getStoreComplianceSummary(input: {
     openActionCount > 0 ||
     auditLifecycleStatus === 'second_audit_required' ||
     auditLifecycleStatus === 'audit_2_planned' ||
-    (typeof input.latestAuditScore === 'number' && input.latestAuditScore < 80)
+    isBelowAuditPassMark(input.latestAuditScore)
   ) {
     return {
       level: 'amber',

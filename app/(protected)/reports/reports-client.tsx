@@ -1,5 +1,6 @@
 'use client'
 
+import { AUDIT_PASS_MARK, AUDIT_WATCH_BAND } from '@/lib/audit/thresholds'
 import { AreaAuditComparison } from '@/components/reports/area-audit-comparison'
 import { halfYearLabel } from '@/lib/reports/audit-comparison'
 
@@ -52,17 +53,17 @@ interface RadarAxisMeta {
 }
 
 const RADAR_AXIS_META: Record<string, RadarAxisMeta> = {
-  'Stores <80% (%)': {
-    shortLabel: 'Stores <80%',
+  [`Stores <${AUDIT_PASS_MARK}% (%)`]: {
+    shortLabel: `Stores <${AUDIT_PASS_MARK}%`,
     detail: 'Percentage of stores already in mandatory revisit status.',
   },
-  'Stores 80-84% (%)': {
-    shortLabel: 'Stores 80-84%',
+  [`Stores ${AUDIT_WATCH_BAND} (%)`]: {
+    shortLabel: `Stores ${AUDIT_WATCH_BAND}`,
     detail: 'Percentage of stores in the watch band near the threshold.',
   },
   'Predicted Fails (%)': {
     shortLabel: 'Predicted Fails',
-    detail: 'Watch-band stores forecast to fall below 80% at End-of-Year.',
+    detail: `Watch-band stores forecast to fall below ${AUDIT_PASS_MARK}% at End-of-Year.`,
   },
   'Overdue P1 Actions (%)': {
     shortLabel: 'Overdue P1',
@@ -114,10 +115,10 @@ function getRiskProfileValueLabel(
   axis: string,
   metrics: AreaNewsletterReport['revisitRiskMetrics']
 ): string {
-  if (axis === 'Stores <80% (%)') {
+  if (axis === `Stores <${AUDIT_PASS_MARK}% (%)`) {
     return `${metrics.alreadyBelowThresholdCount} Stores`
   }
-  if (axis === 'Stores 80-84% (%)') {
+  if (axis === `Stores ${AUDIT_WATCH_BAND} (%)`) {
     return `${metrics.borderlineStoreCount} Stores`
   }
   if (axis === 'Predicted Fails (%)') {
@@ -136,8 +137,8 @@ function getRiskProfileValueCount(
   axis: string,
   metrics: AreaNewsletterReport['revisitRiskMetrics']
 ): number {
-  if (axis === 'Stores <80% (%)') return metrics.alreadyBelowThresholdCount
-  if (axis === 'Stores 80-84% (%)') return metrics.borderlineStoreCount
+  if (axis === `Stores <${AUDIT_PASS_MARK}% (%)`) return metrics.alreadyBelowThresholdCount
+  if (axis === `Stores ${AUDIT_WATCH_BAND} (%)`) return metrics.borderlineStoreCount
   if (axis === 'Predicted Fails (%)') return metrics.predictedRevisitCount
   if (axis === 'Overdue P1 Actions (%)') return metrics.overdueP1AtRiskCount
   if (axis === 'At-Risk Stores with Open Incidents (%)') return metrics.storesWithOpenIncidentsAtRiskCount
@@ -160,7 +161,7 @@ function getScoreColor(score: number | null): string {
   if (typeof score !== 'number') return '#94a3b8'
   if (score >= 90) return '#059669'
   if (score >= 85) return '#0284c7'
-  if (score >= 80) return '#d97706'
+  if (score >= AUDIT_PASS_MARK) return '#d97706'
   return '#dc2626'
 }
 
@@ -168,7 +169,7 @@ function getScoreTextClass(score: number | null): string {
   if (typeof score !== 'number') return 'text-slate-400'
   if (score >= 90) return 'text-emerald-600'
   if (score >= 85) return 'text-blue-600'
-  if (score >= 80) return 'text-amber-600'
+  if (score >= AUDIT_PASS_MARK) return 'text-amber-600'
   return 'text-rose-600'
 }
 
@@ -176,7 +177,7 @@ function getScoreBarClass(score: number | null): string {
   if (typeof score !== 'number') return 'bg-slate-300'
   if (score >= 90) return 'bg-emerald-500'
   if (score >= 85) return 'bg-blue-500'
-  if (score >= 80) return 'bg-amber-500'
+  if (score >= AUDIT_PASS_MARK) return 'bg-amber-500'
   return 'bg-rose-500'
 }
 
@@ -184,7 +185,7 @@ function getScoreBadgeClass(score: number | null): string {
   if (typeof score !== 'number') return 'bg-slate-100 text-slate-500 ring-slate-300/80'
   if (score >= 90) return 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
   if (score >= 85) return 'bg-blue-50 text-blue-700 ring-blue-600/20'
-  if (score >= 80) return 'bg-amber-50 text-amber-700 ring-amber-600/20'
+  if (score >= AUDIT_PASS_MARK) return 'bg-amber-50 text-amber-700 ring-amber-600/20'
   return 'bg-rose-50 text-rose-700 ring-rose-600/20'
 }
 
@@ -223,7 +224,7 @@ function AreaNewsletterDashboardCard({
   const visibleRiskProfileItems = revisitRiskRadar.filter((point) => point.valueCount > 0)
   const riskSummaryChips = [
     {
-      label: '80-84% Watch',
+      label: `${AUDIT_WATCH_BAND} Watch`,
       value: report.revisitRiskMetrics.borderlineStoreCount,
       className: 'border-amber-100 bg-amber-50 text-amber-700',
     },
@@ -238,7 +239,7 @@ function AreaNewsletterDashboardCard({
       className: 'border-blue-100 bg-blue-50 text-blue-700',
     },
     {
-      label: 'Already <80%',
+      label: `Already <${AUDIT_PASS_MARK}%`,
       value: report.revisitRiskMetrics.alreadyBelowThresholdCount,
       className: 'border-red-100 bg-red-50 text-red-700',
     },
@@ -469,7 +470,7 @@ function AreaNewsletterDashboardCard({
                   <ul className="mt-3 space-y-1.5 text-[11px] text-slate-600">
                     {revisitRiskStores.map((store, idx) => (
                       <li key={`${store.storeName}-${store.storeCode || 'na'}-${idx}`}>
-                        {typeof store.startOfYearAuditScore === 'number' && store.startOfYearAuditScore < 80
+                        {typeof store.startOfYearAuditScore === 'number' && store.startOfYearAuditScore < AUDIT_PASS_MARK
                           ? 'Mandatory revisit'
                           : 'Watch list'}{' '}
                         -{' '}

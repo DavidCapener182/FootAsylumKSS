@@ -20,6 +20,7 @@ describe('computeComplianceForecast', () => {
 
     expect(result.stores[0]).toMatchObject({
       latestAuditScore: 76.8,
+      auditRevisitRequired: false,
       audit1Complete: true,
       audit2Complete: true,
     })
@@ -34,7 +35,7 @@ describe('computeRevisitRiskForecast', () => {
         storeName: 'Manchester Arndale',
         storeCode: 'MAN',
         region: 'A1',
-        startOfYearAuditScore: 82,
+        startOfYearAuditScore: 77,
         openP1Actions: 1,
         openP2Actions: 1,
         openFireSafetyActions: 2,
@@ -44,7 +45,7 @@ describe('computeRevisitRiskForecast', () => {
         storeName: 'Trafford Centre',
         storeCode: 'TRA',
         region: 'A1',
-        startOfYearAuditScore: 84,
+        startOfYearAuditScore: 79,
         openP1Actions: 0,
         openP2Actions: 1,
         openFireSafetyActions: 1,
@@ -69,7 +70,7 @@ describe('computeRevisitRiskForecast', () => {
     expect(result.openP2Count).toBe(2)
     expect(result.closeActionsTarget).toBe(2)
     expect(result.predictedStores[0]?.storeName).toBe('Manchester Arndale')
-    expect(result.predictedStores[0]?.projectedEndOfYearScore).toBe(78.7)
+    expect(result.predictedStores[0]?.projectedEndOfYearScore).toBe(73.7)
   })
 
   it('does not count already-below-threshold stores as predicted borderline revisits', () => {
@@ -79,7 +80,7 @@ describe('computeRevisitRiskForecast', () => {
         storeName: 'Already Low',
         storeCode: null,
         region: 'A2',
-        startOfYearAuditScore: 79,
+        startOfYearAuditScore: 74,
         openP1Actions: 2,
         openP2Actions: 2,
         openFireSafetyActions: 4,

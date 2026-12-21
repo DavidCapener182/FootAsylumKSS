@@ -1,3 +1,4 @@
+import { isBelowAuditPassMark } from '@/lib/audit/thresholds'
 import { format } from 'date-fns'
 import { Activity, CheckSquare, ClipboardList, Flame, Route } from 'lucide-react'
 
@@ -83,7 +84,7 @@ function getPriorityAuditStatus(store: Record<string, unknown>) {
 
   if (store.awaitingOpening === true) return 'Awaiting opening'
   if (store.auditRevisitCompleted === true) return 'Revisit Complete'
-  if (store.auditRevisitRequired === true || (store.auditRevisitRequired !== false && latestAuditScore !== null && latestAuditScore < 80)) {
+  if (store.auditRevisitRequired === true || (store.auditRevisitRequired !== false && isBelowAuditPassMark(latestAuditScore))) {
     return hasPlannedVisit ? 'Revisit Planned' : 'Revisit Required'
   }
 
@@ -120,7 +121,7 @@ export function normalisePriorityStores(data: DashboardData): PriorityStore[] {
         const audit1Score = typeof store.compliance_audit_1_overall_pct === 'number'
           ? store.compliance_audit_1_overall_pct
           : null
-        const isRevisit = audit1Score !== null && audit1Score < 80
+        const isRevisit = isBelowAuditPassMark(audit1Score)
         const isPlanned = Boolean(store.compliance_audit_2_planned_date)
 
         return {

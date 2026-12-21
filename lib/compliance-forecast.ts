@@ -1,3 +1,4 @@
+import { AUDIT_PASS_MARK, AUDIT_WATCH_BAND, AUDIT_WATCH_LIMIT } from '@/lib/audit/thresholds'
 import { completedAuditRevisit, revisitEvidenceHref, type RevisitAuditStore } from '@/lib/audit/revisit-follow-up'
 import { requiresAuditRevisit } from '@/lib/route-planning-store-eligibility'
 export type FRAStatus = 'up_to_date' | 'due' | 'overdue' | 'required'
@@ -212,13 +213,13 @@ export function computeComplianceForecast(
     if (latestAuditScore === null) {
       riskScore += 25
       drivers.push('No recent audit score recorded')
-    } else if (latestAuditScore < 80) {
-      const shortfall = 80 - latestAuditScore
+    } else if (latestAuditScore < AUDIT_PASS_MARK) {
+      const shortfall = AUDIT_PASS_MARK - latestAuditScore
       riskScore += 28 + Math.min(18, shortfall * 0.7)
-      drivers.push(`Latest audit below pass threshold (${latestAuditScore.toFixed(0)}%)`)
-    } else if (latestAuditScore < 85) {
+      drivers.push(`Latest audit below pass threshold (${latestAuditScore.toLocaleString('en-GB', { maximumFractionDigits: 2 })}%)`)
+    } else if (latestAuditScore < AUDIT_WATCH_LIMIT) {
       riskScore += 8
-      drivers.push(`Latest audit margin is narrow (${latestAuditScore.toFixed(0)}%)`)
+      drivers.push(`Latest audit margin is narrow (${latestAuditScore.toLocaleString('en-GB', { maximumFractionDigits: 2 })}%)`)
     }
 
     if (fraStatus === 'overdue') {
@@ -256,7 +257,7 @@ export function computeComplianceForecast(
       .filter((date): date is Date => !!date)
       .sort((a, b) => b.getTime() - a.getTime())[0]
 
-    if (mostRecentAuditDate && latestAuditScore !== null && latestAuditScore >= 80) {
+    if (mostRecentAuditDate && latestAuditScore !== null && latestAuditScore >= AUDIT_PASS_MARK) {
       const daysSinceAudit = getDaysBetween(referenceDate, mostRecentAuditDate)
       if (daysSinceAudit >= 0 && daysSinceAudit <= 30) {
         riskScore -= 8
@@ -322,20 +323,20 @@ export function computeRevisitRiskForecast(
     const overdueP1Actions = normalizeCount(store.overdueP1Actions || 0)
     const openIncidents = normalizeCount(store.openIncidents || 0)
 
-    const isBorderlineStartScore = startScore !== null && startScore >= 80 && startScore < 85
+    const isBorderlineStartScore = startScore !== null && startScore >= AUDIT_PASS_MARK && startScore < AUDIT_WATCH_LIMIT
 
     let riskScore = 10
     if (startScore === null) {
       riskScore += 30
       drivers.push('Start-of-Year audit score is missing')
-    } else if (startScore < 80) {
+    } else if (startScore < AUDIT_PASS_MARK) {
       riskScore += 85
-      drivers.push('Start-of-Year audit score is already below 80%')
+      drivers.push(`Start-of-Year audit score is already below ${AUDIT_PASS_MARK}%`)
     } else if (isBorderlineStartScore) {
-      riskScore += 55 + (85 - startScore) * 8
-      drivers.push('Start-of-Year score is in the 80-84% watch band')
-      if (startScore < 82) {
-        drivers.push('Very narrow margin to the 80% revisit threshold')
+      riskScore += 55 + (AUDIT_WATCH_LIMIT - startScore) * 8
+      drivers.push(`Start-of-Year score is in the ${AUDIT_WATCH_BAND} watch band`)
+      if (startScore < AUDIT_PASS_MARK + 2) {
+        drivers.push(`Very narrow margin to the ${AUDIT_PASS_MARK}% revisit threshold`)
       }
     } else if (startScore < 90) {
       riskScore += 28 + (90 - startScore) * 3
@@ -376,10 +377,10 @@ export function computeRevisitRiskForecast(
 
     const predictedRevisit =
       startScore !== null &&
-      (startScore < 80 || (isBorderlineStartScore && projectedEndOfYearScore !== null && projectedEndOfYearScore < 80))
+      (startScore < AUDIT_PASS_MARK || (isBorderlineStartScore && projectedEndOfYearScore !== null && projectedEndOfYearScore < AUDIT_PASS_MARK))
 
     if (predictedRevisit && isBorderlineStartScore) {
-      drivers.push('Projected to drop below 80% by End-of-Year')
+      drivers.push(`Projected to drop below ${AUDIT_PASS_MARK}% by End-of-Year`)
     }
 
     return {
@@ -410,12 +411,12 @@ export function computeRevisitRiskForecast(
   const borderlineStores = sorted.filter((store) => store.isBorderlineStartScore)
   const predictedStores = borderlineStores.filter((store) => store.predictedRevisit)
   const alreadyBelowThresholdStores = sorted.filter((store) =>
-    typeof store.startOfYearAuditScore === 'number' ? store.startOfYearAuditScore < 80 : false
+    typeof store.startOfYearAuditScore === 'number' ? store.startOfYearAuditScore < AUDIT_PASS_MARK : false
   )
   const atRiskStores = sorted.filter(
     (store) =>
       store.isBorderlineStartScore ||
-      (typeof store.startOfYearAuditScore === 'number' ? store.startOfYearAuditScore < 80 : false)
+      (typeof store.startOfYearAuditScore === 'number' ? store.startOfYearAuditScore < AUDIT_PASS_MARK : false)
   )
   const openP1Count = borderlineStores.reduce((sum, store) => sum + store.openP1Actions, 0)
   const openP2Count = borderlineStores.reduce((sum, store) => sum + store.openP2Actions, 0)
@@ -437,7 +438,7 @@ export function computeRevisitRiskForecast(
   const predictedRevisitCount = predictedStores.length
   const alreadyBelowThresholdCount = alreadyBelowThresholdStores.length
 
-  const below80Pct = toPercent(alreadyBelowThresholdCount, Math.max(1, storeCount))
+  const belowPassMarkPct = toPercent(alreadyBelowThresholdCount, Math.max(1, storeCount))
   const watchBandPct = toPercent(borderlineStoreCount, Math.max(1, storeCount))
   const predictedFailPct = toPercent(predictedRevisitCount, Math.max(1, borderlineStoreCount))
   const overdueP1Pct = toPercent(overdueP1AtRiskCount, Math.max(1, totalP1AtRiskCount))
@@ -448,13 +449,13 @@ export function computeRevisitRiskForecast(
 
   const radar: RevisitRiskRadarPoint[] = [
     {
-      axis: 'Stores <80% (%)',
-      risk: below80Pct,
+      axis: `Stores <${AUDIT_PASS_MARK}% (%)`,
+      risk: belowPassMarkPct,
       target: 5,
       benchmark: 5,
     },
     {
-      axis: 'Stores 80-84% (%)',
+      axis: `Stores ${AUDIT_WATCH_BAND} (%)`,
       risk: watchBandPct,
       target: 15,
       benchmark: 15,

@@ -1,3 +1,4 @@
+import { AUDIT_PASS_MARK, AUDIT_WATCH_BAND } from '@/lib/audit/thresholds'
 import { compareAudits, halfYearLabel } from './audit-comparison'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { endOfMonth, format, isValid, parse } from 'date-fns'
@@ -414,10 +415,10 @@ function buildRevisitRiskNarrative(report: {
           ? ` ${report.storesWithOpenIncidentsAtRiskCount} at-risk store${report.storesWithOpenIncidentsAtRiskCount !== 1 ? 's also have' : ' also has'} open incidents, which increases volatility heading into End-of-Year audits.`
           : ''
 
-      return `Footasylum Management: ${report.alreadyBelowThresholdCount} store${report.alreadyBelowThresholdCount !== 1 ? 's are' : ' is'} already below 80% and in mandatory revisit status${highlightedText}. ${closureText}${incidentText}`
+      return `Footasylum Management: ${report.alreadyBelowThresholdCount} store${report.alreadyBelowThresholdCount !== 1 ? 's are' : ' is'} already below ${AUDIT_PASS_MARK}% and in mandatory revisit status${highlightedText}. ${closureText}${incidentText}`
     }
 
-    return 'Footasylum Management: No stores are currently in the 80-84% Start-of-Year watch band. Keep open compliance actions, training gaps and other priority issues closed out to prevent revisit exposure.'
+    return `Footasylum Management: No stores are currently in the ${AUDIT_WATCH_BAND} Start-of-Year watch band. Keep open compliance actions, training gaps and other priority issues closed out to prevent revisit exposure.`
   }
 
   const predictedText =
@@ -440,10 +441,10 @@ function buildRevisitRiskNarrative(report: {
         : ''
     const forecastSentence =
       report.predictedRevisitCount > 0
-        ? `Based on unresolved compliance actions, training gaps and open incidents, ${report.predictedRevisitCount} of the 80-84% stores${predictedText} are forecast to drop below 80% in the End-of-Year cycle.`
-        : 'None of the current 80-84% watch-band stores are forecast to drop below 80% in the End-of-Year cycle at this point.'
+        ? `Based on unresolved compliance actions, training gaps and open incidents, ${report.predictedRevisitCount} of the ${AUDIT_WATCH_BAND} stores${predictedText} are forecast to drop below ${AUDIT_PASS_MARK}% in the End-of-Year cycle.`
+        : `None of the current ${AUDIT_WATCH_BAND} watch-band stores are forecast to drop below ${AUDIT_PASS_MARK}% in the End-of-Year cycle at this point.`
 
-    return `Footasylum Management: You currently have ${report.borderlineStoreCount} stores sitting between 80-84% from their Start-of-Year audits and ${report.alreadyBelowThresholdCount} stores already below 80% in mandatory revisit status${alreadyBelowText}. ${forecastSentence} ${immediateText} ${forecastText}${incidentText}`
+    return `Footasylum Management: You currently have ${report.borderlineStoreCount} stores sitting between ${AUDIT_WATCH_BAND} from their Start-of-Year audits and ${report.alreadyBelowThresholdCount} stores already below ${AUDIT_PASS_MARK}% in mandatory revisit status${alreadyBelowText}. ${forecastSentence} ${immediateText} ${forecastText}${incidentText}`
   }
 
   const closureText =
@@ -452,10 +453,10 @@ function buildRevisitRiskNarrative(report: {
       : 'Ensure any remaining compliance actions are closed out promptly to stabilize scores and prevent revisit requirements.'
   const forecastSentence =
     report.predictedRevisitCount > 0
-      ? `Based on unresolved compliance actions, training gaps and open incidents, ${report.predictedRevisitCount} of these stores${predictedText} are forecast to drop below 80% in the End-of-Year cycle, triggering mandatory revisits.`
-      : 'None of these current 80-84% watch-band stores are forecast to drop below 80% in the End-of-Year cycle at this point.'
+      ? `Based on unresolved compliance actions, training gaps and open incidents, ${report.predictedRevisitCount} of these stores${predictedText} are forecast to drop below ${AUDIT_PASS_MARK}% in the End-of-Year cycle, triggering mandatory revisits.`
+      : `None of these current ${AUDIT_WATCH_BAND} watch-band stores are forecast to drop below ${AUDIT_PASS_MARK}% in the End-of-Year cycle at this point.`
 
-  return `Footasylum Management: You currently have ${report.borderlineStoreCount} stores sitting between 80-84% from their Start-of-Year audits. ${forecastSentence} ${closureText}`
+  return `Footasylum Management: You currently have ${report.borderlineStoreCount} stores sitting between ${AUDIT_WATCH_BAND} from their Start-of-Year audits. ${forecastSentence} ${closureText}`
 }
 
 function buildRevisitRiskInputs(
@@ -543,15 +544,15 @@ function buildNewsletterMarkdown(
     '',
     '## Revisit Risk Forecast',
     `- Total at-risk stores (<85% combined): ${report.revisitRiskMetrics.atRiskStoreCount}`,
-    `- Stores in 80-84% Start-of-Year band: ${report.revisitRiskMetrics.borderlineStoreCount}`,
-    `- Predicted to drop below 80%: ${report.revisitRiskMetrics.predictedRevisitCount}`,
-    `- Already below 80% (mandatory revisit): ${report.revisitRiskMetrics.alreadyBelowThresholdCount}`,
+    `- Stores in ${AUDIT_WATCH_BAND} Start-of-Year band: ${report.revisitRiskMetrics.borderlineStoreCount}`,
+    `- Predicted to drop below ${AUDIT_PASS_MARK}%: ${report.revisitRiskMetrics.predictedRevisitCount}`,
+    `- Already below ${AUDIT_PASS_MARK}% (mandatory revisit): ${report.revisitRiskMetrics.alreadyBelowThresholdCount}`,
     `- Open priority 1 actions (watch-band stores): ${report.revisitRiskMetrics.openP1Count}`,
     `- Open priority 2 actions (watch-band stores): ${report.revisitRiskMetrics.openP2Count}`,
     `- Overdue P1 actions (at-risk stores): ${report.revisitRiskMetrics.overdueP1AtRiskCount}`,
     `- At-risk stores with open incidents: ${report.revisitRiskMetrics.storesWithOpenIncidentsAtRiskCount}`,
     `- Compliance action closures needed this week: ${report.revisitRiskMetrics.closeActionsTarget}`,
-    `- Immediate compliance action closures for already-below-80 stores: ${report.revisitRiskMetrics.immediateActionTarget}`,
+    `- Immediate compliance action closures for stores below ${AUDIT_PASS_MARK}%: ${report.revisitRiskMetrics.immediateActionTarget}`,
     ...(report.revisitRiskMetrics.highRiskStores.length > 0
       ? [
           '- Highest risk stores:',

@@ -1,5 +1,6 @@
 'use client'
 
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -48,7 +49,7 @@ export function StoreDetailsModal({ store, incidents, actions, open, onOpenChang
   // Helper for score color
   const getScoreColor = (score: number) => {
     if (score >= 90) return 'text-emerald-600'
-    if (score >= 80) return 'text-amber-600'
+    if (score >= AUDIT_PASS_MARK) return 'text-amber-600'
     return 'text-rose-600'
   }
 

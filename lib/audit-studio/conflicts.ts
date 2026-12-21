@@ -1,4 +1,5 @@
 import type { AuditDocument, StaffInterview, StudioTemplate } from "./types";
+import { factFields, evidenceRoles } from "../fra-pilot/fields";
 import { MANAGER_QUESTIONS } from "./manager-questions";
 import { interviewPrompts } from "./staff-interviews";
 import { interviewAssessment, practicalNotes } from "./interview-practical";
@@ -97,6 +98,12 @@ export function changesBetween(local: AuditDocument, online: AuditDocument, temp
           ? `${e.questionId} · ${e.caption || "No caption"} · ${e.location || "No location"}`
           : "Not attached",
     );
+  for (const field of factFields)
+    add("Fire assessment · " + field.label, local.fraCapture?.facts[field.id], online.fraCapture?.facts[field.id], f =>
+      f ? [f.state, f.value, f.source, f.reference, ...(f.records || []).map(row => Object.values(row).filter(Boolean).join(" · ")), ...f.evidenceIds.map(id => id.slice(0, 8))].filter(Boolean).join("\n") : "Not recorded",
+    );
+  for (const id of new Set([...Object.keys(local.fraCapture?.roles || {}), ...Object.keys(online.fraCapture?.roles || {})]))
+    add("FRA attachment " + id.slice(0, 8), local.fraCapture?.roles?.[id], online.fraCapture?.roles?.[id], role => role ? evidenceRoles[role] : "Automatic");
   add("Store representative", local.signOff.representative, online.signOff.representative);
   add("Acknowledgement unavailable", local.signOff.unavailableReason, online.signOff.unavailableReason);
   for (const key of ["auditorSignature", "representativeSignature"] as const)

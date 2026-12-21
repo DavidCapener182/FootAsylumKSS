@@ -1,6 +1,17 @@
 # One visit: H&S audit and Fire Risk Assessment
 
-Prepared 20 September 2026. **Design proposal, not an activated integration.**
+Original proposal prepared 20 September 2026.
+
+## Implemented workflow · 21 December 2026
+
+1. In Audit Studio, complete a **store** visit. Fire assessment details are optional and unscored. Practice visits stay separate. Previously completed audits are unchanged.
+2. Select **Review FRA draft** on the completed visit or go to **Fire risk assessments** in Audit Studio. Each completed visit revision has its own draft. If preparation was interrupted, use the retry button on the visit. The completed H&S report stays available.
+3. Check the transferred details, photos, actions and gaps. Wrong staff answers remain in the H&S result and appear as training recommendations in the FRA. Independently observed problems stay visible. The assessor records their own judgement and review date.
+4. Preview the PDF, check the evidence, then sign the reviewed copy separately. This locks the review. The official FRA, store dates and existing SafeHub publication process remain unchanged.
+
+The workflow is available to Audit Studio administrators. Apply `supabase/migrations/20261221195622_audit_studio_fra_drafts.sql` in new environments before enabling it. Set `NEXT_PUBLIC_AUDIT_FRA_ENABLED=false` at build time to disable it. The handoff test runs against an isolated PGlite instance with `node scripts/audit-studio/test-fra-handoff.mjs` when the optional `@electric-sql/pglite` package is installed. Alternatively, set `PGLITE_MODULE` to its local entry point.
+
+The original planning notes below describe the wider proposal, including future publication work.
 
 ## Recommended outcome
 

@@ -204,9 +204,10 @@ test("a filtered failure stays available for evidence and actions, then survives
   await check.getByLabel("Action owner").fill("Manager");
   await check.getByLabel("Due date").fill("2026-01-16");
   await expect(check.getByLabel("Take a photo")).toHaveAttribute("capture", "environment");
-  await expect(check.getByText(/automatic fail/)).toBeVisible();
-  await check.getByLabel(/Evidence unavailable/).check();
+  await expect(check.getByText(/Urgent finding/)).toBeVisible();
   await expect(check.getByText(/automatic fail/)).toHaveCount(0);
+  await check.getByLabel(/Evidence unavailable/).check();
+  await expect(check.getByText(/Urgent finding/)).toHaveCount(0);
   await expect.poll(() => audit.document.responses["15.01"]?.action.owner).toBe("Manager");
   await expect(page.getByRole("button", { name: /save status, Saved online/ })).toBeVisible();
   expect(new URL(page.url()).searchParams.has("studio")).toBe(true);
@@ -296,8 +297,11 @@ test("starting a practice visit fills the address, warns about duplicates and ke
   await button(page, "New audit").click();
   await page.getByLabel("Choose a store").fill("AA1");
   await page.getByRole("button", { name: /Sample Store.*AA1/ }).click();
-  await expect(page.getByText(/adds its score, actions and PDF/)).toBeVisible();
+  await expect(page.getByText(/saves the score, actions and PDF to the store tracker/)).toBeVisible();
+  await expect(page.getByText(/fire risk assessment draft will be ready for review/)).toBeVisible();
   await button(page, "Practice").click();
+  await expect(page.getByText(/fire risk assessment draft will be ready for review/)).toHaveCount(0);
+  await expect(page.getByText(/leave the store tracker unchanged/)).toBeVisible();
   await expect(button(page, "Resume existing draft")).toBeVisible();
   await expect(page.getByLabel("Store address")).toHaveValue("1 Market Street, AA1 1AA");
   await page.getByLabel("Auditor name").fill("Practice Auditor");
@@ -1040,4 +1044,45 @@ test("Visit guide opens from the library and its written steps work without a si
   await button(page, "Back to audit").click();
   await expect(title(page)).toHaveText("Visit details");
   expect(files).toEqual([]);
+});
+test("store visits retain unscored fire details offline and reuse the visit photo", async ({ page, context }) => {
+  const audit = await setup(page, false, "draft");
+  const original = audit.result;
+  await openDraft(page);
+  await context.setOffline(true);
+  await page.getByLabel("Choose photos or PDF files").setInputFiles({
+    name: "store.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=", "base64"),
+  });
+  await page.getByText("Caption & location").click();
+  await page.getByLabel("Caption", { exact: true }).fill("Entrance");
+  await page.locator(".fra-extra > summary").click();
+  await page.locator("#fra-jurisdiction summary").click();
+  await page.getByLabel("Where is the store?", { exact: true }).selectOption("England");
+  await page.locator("#fra-scope > summary").click();
+  const scope = page.getByRole("textbox", { name: "Visit times and areas checked" });
+  await scope.fill("Shop and rear storage, 10 to 11 am");
+  await page.locator("#fra-scope .fra-link-files summary").click();
+  await page.getByRole("checkbox", {name:/Entrance/}).check();
+  await expect(page.locator(".fra-extra > summary")).toContainText("2 of 3 recorded");
+  expect(audit.document.fraCapture).toBeUndefined();
+  await context.setOffline(false);
+  await expect.poll(() => audit.document.fraCapture?.facts.scope?.value).toBe("Shop and rear storage, 10 to 11 am");
+  expect(audit.document.fraCapture!.facts.scope.evidenceIds).toEqual([audit.document.evidence[0].id]);
+  expect(audit.result).toEqual(original);
+  await expect(page.getByRole("button", {name:/save status, Saved online/})).toBeVisible();
+  await page.reload();
+  await page.locator(".fra-extra > summary").click();
+  await page.locator("#fra-scope > summary").click();
+  await expect(scope).toHaveValue("Shop and rear storage, 10 to 11 am");
+  await button(page,"Remove Entrance").click();
+  await button(page,"Remove").click();
+  await expect.poll(() => audit.document.fraCapture?.facts.scope.evidenceIds).toEqual([]);
+});
+
+test("practice visits do not offer a store fire assessment", async ({page})=>{
+  await setup(page);
+  await openDraft(page);
+  await expect(page.locator(".fra-extra")).toHaveCount(0);
 });

@@ -1,10 +1,14 @@
 "use client";
 
+import { visitFraEnabled } from "@/lib/audit-studio/config";
+
 import { auditLabel } from "@/lib/audit/cycles";
 import { clientId } from "@/lib/audit-studio/client-id";
 import { Checks } from "./checks";
 import { EvidenceControls } from "./evidence";
 import { BuildingReport, CompletedViewer, ConflictNotice } from "./editor-notices";
+import { VisitFireDetails } from "../fra-pilot/capture-fields";
+import { removeFraFile } from "@/lib/fra-pilot/capture";
 import { VisitSections } from "./visit-sections";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, studioError, syncDraft, cacheStoredEvidence } from "@/lib/audit-studio/client";
@@ -489,6 +493,7 @@ export function AuditEditor({
         update(d => ({
           ...d,
           evidence: d.evidence.filter(e => e.id !== id),
+          fraCapture: removeFraFile(d.fraCapture, id),
         }))
       }
     >
@@ -733,7 +738,7 @@ export function AuditEditor({
           <p>
             This locks the answers, signatures and evidence into a read-only PDF.
             {doc.purpose === "store"
-              ? " The score, report and actions will be sent to the store tracker."
+              ? " The store tracker will receive the score, report and actions." + (visitFraEnabled() ? " A separate fire risk assessment (FRA) draft will be ready for you to review and sign." : "")
               : " Practice audits stay outside the store tracker."}
           </p>
         </ConfirmAction>
@@ -905,6 +910,7 @@ export function AuditEditor({
                       navigate={navigate}
                     />
                   )}
+                  {!staffStep && <VisitFireDetails key={section} page={section} doc={doc} disabled={readOnly} update={update} />}
                   {section === 17 && (
                     <SignOffSection
                       doc={doc}

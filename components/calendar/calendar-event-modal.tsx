@@ -1,5 +1,6 @@
 'use client'
 
+import { isBelowAuditPassMark } from '@/lib/audit/thresholds'
 import { format, parseISO } from 'date-fns'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
@@ -95,9 +96,9 @@ export function CalendarEventModal({ event, onClose }: CalendarEventModalProps) 
   const hasAudit2 = store.audit2Date && store.audit2Pct !== null
   const hasFRA = store.fraDate && store.fraPct !== null
 
-  // Check if any audit/FRA failed (less than 80%)
-  const audit1Failed = hasAudit1 && store.audit1Pct !== null && store.audit1Pct < 80
-  const audit2Failed = hasAudit2 && store.audit2Pct !== null && store.audit2Pct < 80
+  // H&S and FRA results have separate thresholds.
+  const audit1Failed = hasAudit1 && isBelowAuditPassMark(store.audit1Pct)
+  const audit2Failed = hasAudit2 && isBelowAuditPassMark(store.audit2Pct)
   const fraFailed = hasFRA && store.fraPct !== null && store.fraPct < 80
   const hasFailedAudit = audit1Failed || audit2Failed || fraFailed
 
@@ -153,7 +154,7 @@ export function CalendarEventModal({ event, onClose }: CalendarEventModalProps) 
           {hasAudit1 && (
             <div className={cn(
               "p-3 rounded-lg border",
-              store.audit1Pct !== null && store.audit1Pct < 80
+              audit1Failed
                 ? "bg-red-50 border-red-200"
                 : "bg-blue-50 border-blue-200"
             )}>
@@ -161,25 +162,25 @@ export function CalendarEventModal({ event, onClose }: CalendarEventModalProps) 
                 <div className="flex items-center gap-2">
                   <FileText className={cn(
                     "h-4 w-4",
-                    store.audit1Pct !== null && store.audit1Pct < 80
+                    audit1Failed
                       ? "text-red-600"
                       : "text-blue-600"
                   )} />
                   <div className={cn(
                     "text-sm font-semibold",
-                    store.audit1Pct !== null && store.audit1Pct < 80
+                    audit1Failed
                       ? "text-red-900"
                       : "text-blue-900"
                   )}>
                     Audit 1
-                    {store.audit1Pct !== null && store.audit1Pct < 80 && (
+                    {audit1Failed && (
                       <span className="ml-2 text-red-600">⚠ Failed</span>
                     )}
                   </div>
                 </div>
                 {isAudit1Date && (
                   <Badge variant="default" className={cn(
-                    store.audit1Pct !== null && store.audit1Pct < 80
+                    audit1Failed
                       ? "bg-red-600 text-white"
                       : "bg-blue-600 text-white"
                   )}>
@@ -190,19 +191,19 @@ export function CalendarEventModal({ event, onClose }: CalendarEventModalProps) 
               <div className="space-y-1">
                 <div className={cn(
                   "text-sm",
-                  store.audit1Pct !== null && store.audit1Pct < 80
+                  audit1Failed
                     ? "text-red-700"
                     : "text-blue-700"
                 )}>
                   <span className="font-medium">Score:</span> {formatPercent(store.audit1Pct)}
-                  {store.audit1Pct !== null && store.audit1Pct < 80 && (
+                  {audit1Failed && (
                     <span className="ml-2 font-semibold">(Revisit Required)</span>
                   )}
                 </div>
                 {store.audit1Date && (
                   <div className={cn(
                     "text-xs",
-                    store.audit1Pct !== null && store.audit1Pct < 80
+                    audit1Failed
                       ? "text-red-600"
                       : "text-blue-600"
                   )}>
@@ -217,7 +218,7 @@ export function CalendarEventModal({ event, onClose }: CalendarEventModalProps) 
           {hasAudit2 && (
             <div className={cn(
               "p-3 rounded-lg border",
-              store.audit2Pct !== null && store.audit2Pct < 80
+              audit2Failed
                 ? "bg-red-50 border-red-200"
                 : "bg-blue-50 border-blue-200"
             )}>
@@ -225,25 +226,25 @@ export function CalendarEventModal({ event, onClose }: CalendarEventModalProps) 
                 <div className="flex items-center gap-2">
                   <FileText className={cn(
                     "h-4 w-4",
-                    store.audit2Pct !== null && store.audit2Pct < 80
+                    audit2Failed
                       ? "text-red-600"
                       : "text-blue-600"
                   )} />
                   <div className={cn(
                     "text-sm font-semibold",
-                    store.audit2Pct !== null && store.audit2Pct < 80
+                    audit2Failed
                       ? "text-red-900"
                       : "text-blue-900"
                   )}>
                     Audit 2
-                    {store.audit2Pct !== null && store.audit2Pct < 80 && (
+                    {audit2Failed && (
                       <span className="ml-2 text-red-600">⚠ Failed</span>
                     )}
                   </div>
                 </div>
                 {isAudit2Date && (
                   <Badge variant="default" className={cn(
-                    store.audit2Pct !== null && store.audit2Pct < 80
+                    audit2Failed
                       ? "bg-red-600 text-white"
                       : "bg-blue-600 text-white"
                   )}>
@@ -254,19 +255,19 @@ export function CalendarEventModal({ event, onClose }: CalendarEventModalProps) 
               <div className="space-y-1">
                 <div className={cn(
                   "text-sm",
-                  store.audit2Pct !== null && store.audit2Pct < 80
+                  audit2Failed
                     ? "text-red-700"
                     : "text-blue-700"
                 )}>
                   <span className="font-medium">Score:</span> {formatPercent(store.audit2Pct)}
-                  {store.audit2Pct !== null && store.audit2Pct < 80 && (
+                  {audit2Failed && (
                     <span className="ml-2 font-semibold">(Revisit Required)</span>
                   )}
                 </div>
                 {store.audit2Date && (
                   <div className={cn(
                     "text-xs",
-                    store.audit2Pct !== null && store.audit2Pct < 80
+                    audit2Failed
                       ? "text-red-600"
                       : "text-blue-600"
                   )}>

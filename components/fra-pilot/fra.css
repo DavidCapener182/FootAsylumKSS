@@ -1,0 +1,325 @@
+.fra-extra {
+  margin-block: 16px;
+}
+.fra-extra > summary,
+.fra-fact > summary,
+.fra-source > summary,
+.fra-row,
+.fra-remove {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  font-weight: 600;
+  list-style: none;
+}
+.fra-extra > summary {
+  font-size: 17px;
+}
+.fra-extra summary::-webkit-details-marker,
+.fra-review summary::-webkit-details-marker {
+  display: none;
+}
+.fra-extra > summary > span,
+.fra-fact > summary > span,
+.fra-source summary > span,
+.fra-row > span {
+  min-width: 0;
+  flex: 1;
+}
+.fra-extra > summary small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+.fra-extra[open] > summary svg:last-child,
+.fra-fact[open] > summary svg,
+.fra-source[open] > summary svg {
+  transform: rotate(180deg);
+}
+.fra-fact,
+.fra-source {
+  border-top: 1px solid var(--studio-line);
+  scroll-margin: 14px;
+}
+.fra-source:first-child,
+.fra-fact:first-child {
+  border-top: 0;
+}
+.fra-fact summary,
+.fra-source summary {
+  padding-block: 12px;
+  min-height: 54px;
+}
+.fra-extra p,
+.fra-fields > p,
+.fra-copy,
+.fra-extra small,
+.fra-review small {
+  color: var(--studio-text);
+  font-weight: 400;
+}
+.fra-extra > p {
+  padding-block: 10px;
+}
+.fra-fact summary small,
+.fra-review .fra-tag {
+  padding: 4px 7px;
+  background: #f1f3ed;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.fra-fact small[data-ready="true"],
+.fra-tag[data-tone="ready"] {
+  color: #165434;
+  background: #e3f2e4;
+}
+.fra-tag[data-tone="attention"] {
+  color: #864914;
+  background: #fdf0d9;
+}
+.fra-fields,
+.fra-record,
+.fra-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.fra-fields {
+  padding-block: 4px 16px;
+}
+.fra-fields > label,
+.fra-record label,
+.fra-review label {
+  font-weight: 600;
+}
+.fra-fields label > .studio-input,
+.fra-review label > .studio-input {
+  margin-top: 6px;
+  font-weight: 400;
+}
+.fra-pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.fra-record,
+.fra-tint {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--studio-muted);
+}
+.fra-remove {
+  color: var(--studio-red);
+  justify-self: start;
+}
+.fra-checkbox,
+.fra-link-files summary {
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  padding-block: 8px;
+}
+.fra-checkbox input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  accent-color: var(--studio-focus);
+}
+.fra-link-files summary {
+  font-weight: 600;
+  color: #22603b;
+}
+.fra-review .studio-content {
+  max-width: 848px;
+}
+.fra-review .studio-panel h3 {
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.fra-review .studio-panel h3 + .fra-copy {
+  margin-top: -6px;
+}
+.fra-review .fra-row {
+  text-align: left;
+  width: 100%;
+  padding-block: 10px;
+}
+.fra-row + .fra-row {
+  border-top: 1px solid var(--studio-line);
+}
+.fra-row small {
+  display: block;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.fra-review .fra-row:enabled:hover {
+  color: var(--studio-focus);
+}
+.fra-review .fra-index {
+  padding-block: 6px;
+}
+.fra-review .fra-tag {
+  width: fit-content;
+  flex-shrink: 0;
+}
+.fra-break {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.fra-definition {
+  display: grid;
+  grid-template-columns: minmax(90px, 30%) minmax(0, 1fr);
+  gap: 10px;
+}
+.fra-definition dt {
+  color: var(--studio-text);
+}
+.fra-definition dd {
+  white-space: pre-line;
+  font-weight: 500;
+}
+.fra-sample {
+  padding: 14px;
+  background: #fff6e8;
+  border-left: 3px solid #d09035;
+  border-radius: 6px;
+}
+.fra-sample p {
+  margin-top: 5px;
+}
+.fra-source > div {
+  padding-bottom: 15px;
+}
+.fra-review .fra-image {
+  position: relative;
+  min-height: 120px;
+  background: #ecf0eb;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.fra-review .fra-image img {
+  width: 100%;
+  object-fit: contain;
+  max-height: 250px;
+}
+.fra-review .fra-image span {
+  position: absolute;
+  inset: auto 10px 10px auto;
+  color: white;
+  background: #17281fe0;
+  padding: 7px 12px;
+  border-radius: 7px;
+}
+.fra-review .fra-folder {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  font-weight: 600;
+}
+.fra-folder select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+  font-size: 16px;
+}
+.fra-folder:focus-within {
+  outline: 3px solid var(--studio-focus);
+}
+.fra-review .fra-alert {
+  padding: 10px 16px;
+  max-height: 26vh;
+  overflow-y: auto;
+  background: #ffebdb;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  color: #79320a;
+}
+.fra-review .fra-alert button {
+  font-weight: 700;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+.fra-review .fra-approval {
+  border-color: #b6d6b5;
+  background: #edf8e9;
+}
+.fra-review .fra-step-number {
+  color: #2c583f;
+  font-weight: 650;
+  font-size: 13px;
+  text-align: center;
+  width: 30px;
+  line-height: 30px;
+  border-radius: 50%;
+  background: #edf4e8;
+}
+.fra-queue {
+  max-width: 900px;
+  margin-inline: auto;
+  padding: clamp(14px, 3vw, 32px);
+  border-radius: 18px;
+}
+.fra-queue h1 {
+  font-size: clamp(30px, 4vw, 46px);
+}
+.fra-queue h2 {
+  margin-top: 12px;
+  font-size: 20px;
+  font-weight: 650;
+}
+.fra-queue article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.fra-queue article h3 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.fra-queue .fra-back {
+  font-weight: 600;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 550px) {
+  .fra-queue article .studio-button,
+  .fra-queue article > div {
+    width: 100%;
+  }
+  .fra-review .studio-footer > div {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: 6px;
+  }
+  .fra-review .studio-footer .studio-button {
+    padding-inline: 3px;
+    min-width: 0;
+  }
+  .fra-review .studio-toolbar {
+    gap: 6px;
+  }
+  .fra-review .studio-save {
+    padding-inline: 5px;
+  }
+  .fra-review .studio-review-link {
+    padding-inline: 9px;
+  }
+}

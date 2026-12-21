@@ -758,12 +758,12 @@ function Finding({
       )}
       {id === "15.02" && (
         <p className="text-sm">
-          A propped door loses 4 points. Propping alone does not cause an automatic fail.
+          A propped door loses 4 points. Record what was done to put it right.
         </p>
       )}
       {r.verified && (id === "15.01" || r.danger) && (
         <p className="flex items-start gap-2 text-sm font-semibold text-red-800">
-          <AlertTriangle size={17} /> This verified finding triggers an automatic fail.
+          <AlertTriangle size={17} /> Urgent finding. Record the immediate action taken and who will check it.
         </p>
       )}
     </div>

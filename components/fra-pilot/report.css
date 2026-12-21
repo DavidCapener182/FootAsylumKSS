@@ -1,0 +1,440 @@
+/* Only loaded in the isolated PDF renderer. Match the issued KSS template
+   without clipping long observations or assuming one page per section. */
+@page {
+  size: A4;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #182535;
+  font:
+    10.5pt/1.41 Arial,
+    Helvetica,
+    sans-serif;
+  overflow-wrap: anywhere;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+h1,
+h2,
+h3,
+p,
+figure,
+ul {
+  margin: 0;
+}
+.fra-print-page + .fra-print-page {
+  break-before: page;
+}
+.fra-print-page-header {
+  display: none;
+}
+h2 {
+  font-size: 15.8pt;
+  line-height: 1.25;
+  margin-bottom: 5mm;
+  color: #102239;
+  letter-spacing: -0.25pt;
+}
+h3 {
+  color: #142e42;
+  font-size: 12pt;
+  margin: 5mm 0 2.4mm;
+  line-height: 1.3;
+}
+h2,
+h3 {
+  break-after: avoid;
+}
+p,
+td,
+th,
+figcaption {
+  white-space: pre-line;
+  orphans: 2;
+  widows: 2;
+}
+p + p,
+p + figure,
+figure + p,
+ul + p {
+  margin-top: 3mm;
+}
+table {
+  border-collapse: collapse;
+  font-size: 10pt;
+  table-layout: fixed;
+  width: 100%;
+  margin: 3.8mm 0;
+}
+tr {
+  break-inside: avoid;
+}
+th,
+td {
+  border: 0.25mm solid #c8d2dc;
+  text-align: left;
+  vertical-align: top;
+  padding: 2.6mm 3mm;
+}
+th,
+thead,
+.bg-slate-100 {
+  color: #142b40;
+  background: #eff3f7;
+}
+.summary th {
+  width: 32%;
+}
+.summary.short th {
+  width: 24%;
+}
+.summary.compact th {
+  width: 16%;
+  padding-inline: 2mm;
+}
+table + p,
+p + table,
+td > p {
+  margin-top: 3mm;
+}
+small,
+.missing,
+figcaption {
+  color: #485e71;
+}
+.fra-front-page-body {
+  min-height: 244mm;
+  display: flex;
+  flex-direction: column;
+  gap: 6mm;
+  text-align: center;
+}
+.fra-front-page-title-band {
+  padding-top: 8mm;
+}
+.fra-front-page-title-band img {
+  height: 16mm;
+  max-width: 60mm;
+  object-fit: contain;
+}
+.fra-front-page-title-band h1 {
+  font-size: 23pt;
+  margin: 5mm 0 2mm;
+}
+.fra-front-page-title-band p {
+  color: #435569;
+  font-size: 12pt;
+}
+.fra-front-page-title-band hr {
+  width: 27mm;
+  margin: 5mm auto 0;
+  border: 0;
+  border-top: 0.4mm solid #738799;
+}
+.fra-front-page-address-block {
+  background: #f3f5f8;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  flex-direction: column;
+  padding: 9mm;
+  border-radius: 3mm;
+  font-size: 14pt;
+  break-inside: avoid;
+}
+.fra-front-page-premises {
+  font-size: 24pt;
+  font-weight: 700;
+  line-height: 1.22;
+}
+.fra-front-page-details {
+  text-align: left;
+  border: 0.3mm solid #c6d0db;
+  background: #fbfcfd;
+  padding: 6mm;
+  border-radius: 2.5mm;
+  break-inside: avoid;
+}
+.fra-front-page-details span,
+.font-semibold,
+.font-bold {
+  font-weight: bold;
+}
+.fra-front-page-footer {
+  color: #415368;
+  font-size: 9.5pt;
+  padding-top: 5mm;
+  border-top: 0.25mm solid #c8d2dc;
+  break-inside: avoid;
+}
+.fra-front-page-footer p + p {
+  margin-top: 1.3mm;
+}
+.notice {
+  padding: 3.5mm 4mm;
+  border-left: 1mm solid #49687e;
+  background: #eef3f7;
+  break-inside: avoid;
+}
+.gallery {
+  margin-top: 5mm;
+}
+.photo,
+.diagram {
+  break-inside: avoid;
+  text-align: center;
+}
+.photo {
+  padding: 2mm;
+  border: 0.25mm solid #ccd6df;
+  border-radius: 1.5mm;
+  margin-bottom: 4mm;
+}
+.photo img,
+.diagram img,
+.fra-section img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.photo img {
+  max-height: 85mm;
+}
+.diagram img {
+  max-height: 99mm;
+}
+figcaption {
+  font-size: 9pt;
+  padding-top: 2mm;
+  line-height: 1.3;
+}
+.directory h2 {
+  margin-bottom: 2mm;
+}
+.directory .photo {
+  margin: 0 0 3mm;
+  border: 0;
+  padding: 0;
+}
+.directory .photo img {
+  max-height: 51mm;
+}
+.directory nav {
+  margin-top: 1mm;
+}
+.directory a {
+  text-decoration: none;
+  color: #183047;
+  font-size: 9.7pt;
+  line-height: 1.28;
+  display: flex;
+  align-items: baseline;
+  gap: 2mm;
+  padding: 0.55mm 0;
+  break-inside: avoid;
+}
+.directory i {
+  border-bottom: 0.25mm dotted #9caebe;
+  flex: 1;
+}
+.directory b {
+  min-width: 8mm;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#process > div.bg-slate-100 {
+  margin-bottom: 5mm;
+  border: 0.25mm solid #b9c8d5;
+  border-radius: 2mm;
+  padding: 6mm;
+  text-align: center;
+}
+#process h2 {
+  margin: 0;
+}
+#process .bg-white {
+  margin-top: 3mm;
+  border: 0.25mm solid #c7d1db;
+  padding: 3.2mm 5mm;
+  border-radius: 2mm;
+  break-inside: avoid;
+}
+#process .bg-white .flex {
+  display: flex;
+  gap: 4mm;
+}
+#process .shrink-0 {
+  flex-shrink: 0;
+}
+ul {
+  padding-left: 6mm;
+  margin-block: 1.5mm;
+}
+li {
+  margin-top: 0.8mm;
+}
+#travel {
+  font-size: 9.5pt;
+}
+#travel table {
+  font-size: 8.9pt;
+  line-height: 1.18;
+  break-inside: avoid;
+  margin: 2.5mm 0;
+}
+#travel th,
+#travel td {
+  padding: 1mm 1.8mm;
+}
+#travel th:first-child {
+  width: 8%;
+}
+#travel th:nth-child(2) {
+  width: 21%;
+}
+#travel th:last-child {
+  width: 23%;
+}
+#travel .bg-slate-50 {
+  background: #f7f8fa;
+}
+#category img {
+  margin: 5mm auto 2.5mm;
+  max-height: 123mm;
+}
+#category .text-xs {
+  font-size: 9pt;
+  text-align: center;
+}
+#resistance td {
+  padding: 2mm 2.6mm;
+}
+#resistance th:first-child {
+  width: 40%;
+}
+#terms {
+  font-size: 10pt;
+  line-height: 1.33;
+}
+#terms p + p,
+#terms ul + p {
+  margin-top: 2mm;
+}
+#terms h3 {
+  margin: 3mm 0 1.8mm;
+}
+#terms li {
+  margin-top: 0.5mm;
+}
+#method .diagram {
+  margin: 4mm auto;
+}
+#method img {
+  max-height: 64mm;
+}
+#equipment img {
+  max-height: 132mm;
+}
+#controls .diagram img {
+  max-height: 78mm;
+}
+#checks .checks th:first-child {
+  width: 11%;
+}
+#checks .checks th:last-child {
+  width: 16%;
+}
+#checks .checks th,
+#checks .checks td {
+  padding: 1.8mm 2.2mm;
+}
+#checks .checks {
+  font-size: 9.3pt;
+}
+#actions .fra-action-plan-table th:first-child {
+  width: 15%;
+}
+#actions td p {
+  font-size: 9.6pt;
+}
+.matrix {
+  margin: 7mm 0;
+}
+.matrix th,
+.matrix td {
+  padding: 4mm 1mm;
+  font-weight: 600;
+  text-align: center;
+  vertical-align: middle;
+}
+.Tolerable {
+  background: #d6efdb;
+}
+.Moderate {
+  background: #fee6a8;
+}
+.Substantial {
+  background: #fbc59b;
+}
+.Intolerable {
+  background: #f5aaa8;
+}
+.chosen {
+  outline: 0.8mm solid #16293b;
+  outline-offset: -1mm;
+}
+.signature-box {
+  height: 57mm;
+  break-inside: avoid;
+}
+#details .summary,
+#property .summary,
+#controls .summary {
+  font-size: 9.7pt;
+  line-height: 1.32;
+}
+:is(#details, #property, #controls) .summary :is(td, th) {
+  padding: 1.7mm 2.4mm;
+}
+.gallery.pairs {
+  font-size: 0;
+}
+.gallery.pairs .photo {
+  display: inline-block;
+  width: 48.8%;
+  vertical-align: top;
+}
+.gallery.pairs .photo:nth-child(odd) {
+  margin-right: 2.4%;
+}
+.gallery.pairs img {
+  max-height: 74mm;
+}
+#controls .photo img {
+  max-height: 61mm;
+}
+#method article {
+  margin: 9mm 0;
+  border: 0.3mm solid #d5dce5;
+  padding: 3mm 5mm 6mm;
+  break-inside: avoid;
+}
+#method .diagram figcaption {
+  display: none;
+}
+#method .diagram img {
+  width: 100%;
+}
+#checks .checks th,
+#checks .checks td {
+  padding: 1.4mm 2mm;
+}
+#checks .checks {
+  line-height: 1.33;
+}

@@ -1,3 +1,4 @@
+import { AUDIT_PASS_MARK } from '@/lib/audit/thresholds'
 import { NextRequest, NextResponse } from 'next/server'
 import { computeComplianceForecast, getFRAStatusFromDate } from '@/lib/compliance-forecast'
 import { endOfWeek, format, isValid, parseISO, startOfWeek } from 'date-fns'
@@ -138,14 +139,14 @@ export async function GET(request: NextRequest) {
         store.compliance_audit_1_date >= startDate &&
         store.compliance_audit_1_date <= endDate &&
         typeof store.compliance_audit_1_overall_pct === 'number' &&
-        store.compliance_audit_1_overall_pct >= 80
+        store.compliance_audit_1_overall_pct >= AUDIT_PASS_MARK
 
       const audit2Pass =
         store.compliance_audit_2_date &&
         store.compliance_audit_2_date >= startDate &&
         store.compliance_audit_2_date <= endDate &&
         typeof store.compliance_audit_2_overall_pct === 'number' &&
-        store.compliance_audit_2_overall_pct >= 80
+        store.compliance_audit_2_overall_pct >= AUDIT_PASS_MARK
 
       return count + (audit1Pass || audit2Pass ? 1 : 0)
     }, 0)
@@ -177,7 +178,7 @@ export async function GET(request: NextRequest) {
       `- Compliance forecast high-risk stores (30 days): ${forecast.highRiskCount}.`,
       '',
       '## Operational Performance',
-      `- Audit passes this week (>=80%): ${auditPassesThisWeek}.`,
+      `- Audit passes this week (>=${AUDIT_PASS_MARK}%): ${auditPassesThisWeek}.`,
       `- Activity events recorded this week: ${activityEventsThisWeek || 0}.`,
       '',
       '## Top Forecast Priorities',

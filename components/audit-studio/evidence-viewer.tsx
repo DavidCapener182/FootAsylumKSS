@@ -61,6 +61,8 @@ type ViewerProps = {
   label: string;
   title?: string;
   downloadName?: string;
+  closeLabel?: string;
+  onPdfReady?: () => void;
   actions?: ReactNode;
 };
 
@@ -71,6 +73,8 @@ export function EvidenceViewer({
   file,
   label,
   title = "Audit evidence",
+  closeLabel = "Back to audit",
+  onPdfReady,
   downloadName,
   actions,
 }: ViewerProps) {
@@ -141,6 +145,7 @@ export function EvidenceViewer({
             <PdfViewer
               url={media.url}
               label={label}
+              onPageReady={onPdfReady}
               renderControls={props => <PageControls {...props} zoom={zoom} toggleZoom={toggleZoom} />}
             />
           ) : (
@@ -167,7 +172,7 @@ export function EvidenceViewer({
           <div className="studio-download">
             <SheetClose asChild>
               <button type="button" className={button}>
-                Back to audit
+                {closeLabel}
               </button>
             </SheetClose>
             {downloadName && media?.pdf && (
