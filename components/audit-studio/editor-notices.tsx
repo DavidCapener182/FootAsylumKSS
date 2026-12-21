@@ -4,7 +4,7 @@ import { visitFraEnabled } from "@/lib/audit-studio/config";
 
 import { DraftLink } from "../fra-pilot/draft-link";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronDown, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { changesBetween } from "@/lib/audit-studio/conflicts";
@@ -122,15 +122,20 @@ export function BuildingReport() {
 
 export function CompletedViewer({
   bundle,
+  nextStore,
   close,
   error,
 }: {
   bundle: AuditBundle;
+  nextStore?: ReactNode;
   close: () => void;
   error: string;
 }) {
   const { audit, publication } = bundle;
   const { site, purpose } = audit.document;
+  const fraLink = visitFraEnabled() && purpose === "store" && audit.document.fraCapture && (
+    <DraftLink id={audit.id} initial={bundle.fraDraft} />
+  );
   return (
     <EvidenceViewer
       open
@@ -161,9 +166,12 @@ export function CompletedViewer({
               Review store saving options
             </button>
           )}
-          {visitFraEnabled() && purpose === "store" && audit.document.fraCapture && (
-            <DraftLink id={audit.id} initial={bundle.fraDraft} />
-          )}
+          {nextStore ? (
+            <div className="studio-report-actions">
+              {fraLink}
+              {nextStore}
+            </div>
+          ) : fraLink}
         </>
       }
     />

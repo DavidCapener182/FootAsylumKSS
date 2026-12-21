@@ -57,6 +57,17 @@
 .studio-media > section > [role=alert] + div { display: none; }
 .studio-media[data-zoom=true] canvas { max-width: none; width: max(170%,750px); }
 .studio-media-actions { margin-bottom: 10px; text-align: center; max-height: 25dvh; overflow: auto; }
+.studio-report-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 6px; }
+.studio-report-actions .studio-button { width: 100%; padding: 7px 10px; }
+.studio-report-actions svg, .studio-next-store svg { flex-shrink: 0; }
+.studio-media-actions:has(.studio-report-actions) { max-height: max(25dvh, 128px); }
+.studio-button.studio-next-store {
+  width: 100%; text-align: left; justify-content: space-between; gap: 8px;
+  background: var(--studio-accent); color: var(--studio-dark); border-color: #b8d973;
+}
+.studio-next-store span { overflow-wrap: anywhere; font-size: 16px; line-height: 1.2; }
+.studio-next-store small { display: block; font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+.studio-button.studio-next-store:hover:not(:disabled) { background: #c8ef72; }
 .studio-download { display: flex; gap: 8px; }
 .studio-download > * { flex: 1 1 auto; }
 .studio-file-status { margin: auto; display: grid; justify-items: center; gap: 14px; text-align: center; padding: 12px; }
@@ -78,6 +89,8 @@
   .studio-pdf-controls, .studio-pdf-controls label { gap: 5px; font-size: 13px; }
 }
 @media (max-height: 540px) {
+  .studio-media-actions:has(.studio-report-actions) > p:not([role]) { display: none; }
+  .studio-report-actions { margin-top: 0; }
   .studio-viewer .studio-sheet-header { padding-block: 11px; }
   .studio-viewer .studio-sheet-header p, .studio-media-actions:has(p:only-child:not([role])) { display: none; }
   .studio-viewer .studio-sheet-footer { padding-block: 6px max(6px,env(safe-area-inset-bottom)); }

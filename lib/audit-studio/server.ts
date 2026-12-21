@@ -1,5 +1,7 @@
 import { toStoredInterviewDocument, fromStoredInterviewDocument, withCurrentInterviewScoring } from "./staff-interviews";
 import "server-only";
+import { planningToday } from "@/lib/route-planning-round";
+import { nextStoreOnRun } from "./workspace";
 import { shouldHideStore } from "@/lib/store-normalization";
 import { loadAuditRevisitFollowUps } from "@/lib/audit/revisit-follow-up-server";
 import { hasOutstandingBooking, requiresAuditRevisit } from "@/lib/route-planning-store-eligibility";
@@ -26,6 +28,7 @@ import type {
   AuditBundle,
   AuditRecord,
   Evidence,
+  StoreOption,
   StudioTemplate,
 } from "./types";
 
@@ -131,18 +134,44 @@ export async function bundle(id: string): Promise<AuditBundle> {
     })) as Evidence[],
   };
 }
-export async function bootstrap(user: { id: string; name: string }) {
-  const client = db();
-  const [stores, audits, template, archived] = await Promise.all([
-    client
-      .from("fa_stores")
-      .select(`id,store_name,store_code,region,address_line_1,city,postcode,
+async function studioStores(userId: string): Promise<StoreOption[]> {
+  const stores = await db()
+    .from("fa_stores")
+    .select(`id,store_name,store_code,region,address_line_1,city,postcode,
         compliance_audit_2_planned_date,compliance_audit_2_assigned_manager_user_id,route_sequence,
         compliance_audit_1_date,compliance_audit_1_overall_pct,compliance_audit_1_pdf_path,
         compliance_audit_2_date,compliance_audit_2_overall_pct,compliance_audit_2_pdf_path,
         compliance_audit_3_date,compliance_audit_3_overall_pct,compliance_audit_3_pdf_path`)
-      .eq("is_active", true)
-      .order("store_name"),
+    .eq("is_active", true)
+    .order("store_name");
+  checked(stores.data, stores.error);
+  const visible = (stores.data || []).filter(s => !shouldHideStore(s));
+  // Only a failed audit on or after the booked date can need extra evidence
+  // to decide if the booking has been fulfilled. Use Route Planning's rule.
+  const followUps = await loadAuditRevisitFollowUps(visible.filter(s =>
+    s.compliance_audit_2_planned_date && s.compliance_audit_2_date && s.compliance_audit_2_date >= s.compliance_audit_2_planned_date &&
+    requiresAuditRevisit(s)
+  ));
+  return visible.map((s) => ({
+    id: s.id,
+    store_name: s.store_name,
+    store_code: s.store_code || "",
+    region: s.region,
+    ...(hasOutstandingBooking({ ...s, audit_revisit_follow_up: followUps[s.id] }) ? {
+      plannedDate: s.compliance_audit_2_planned_date,
+      routeSequence: s.route_sequence,
+      assignedToYou: s.compliance_audit_2_assigned_manager_user_id === userId,
+    } : {}),
+    address: [s.address_line_1, s.city, s.postcode]
+      .filter(Boolean)
+      .join(", "),
+  }));
+}
+
+export async function bootstrap(user: { id: string; name: string }) {
+  const client = db();
+  const [stores, audits, template, archived] = await Promise.all([
+    studioStores(user.id),
     client
       .from("fa_audit_studio_audits")
       .select("*")
@@ -156,40 +185,64 @@ export async function bootstrap(user: { id: string; name: string }) {
     client.from("fa_audit_studio_archive").select("audit_id"),
   ]);
   checked(archived.data, archived.error);
-  checked(stores.data, stores.error);
   checked(audits.data, audits.error);
   checked(template.data, template.error);
-  const visible = (stores.data || []).filter(s => !shouldHideStore(s));
-  // Only a failed audit on or after the booked date can need extra evidence
-  // to decide if the booking has been fulfilled. Use Route Planning's rule.
-  const followUps = await loadAuditRevisitFollowUps(visible.filter(s =>
-    s.compliance_audit_2_planned_date && s.compliance_audit_2_date && s.compliance_audit_2_date >= s.compliance_audit_2_planned_date &&
-    requiresAuditRevisit(s)
-  ));
   return {
     user,
     archivedAuditIds: (archived.data || []).map(a => a.audit_id),
-    stores: visible.map((s) => ({
-      id: s.id,
-      store_name: s.store_name,
-      store_code: s.store_code || "",
-      region: s.region,
-      ...(hasOutstandingBooking({ ...s, audit_revisit_follow_up: followUps[s.id] }) ? {
-        plannedDate: s.compliance_audit_2_planned_date,
-        routeSequence: s.route_sequence,
-        assignedToYou: s.compliance_audit_2_assigned_manager_user_id === user.id,
-      } : {}),
-      address: [s.address_line_1, s.city, s.postcode]
-        .filter(Boolean)
-        .join(", "),
-    })),
+    stores,
     audits: (audits.data || []).map(a => ({ ...a, document: a.status === "draft" ? withCurrentInterviewScoring(fromStoredInterviewDocument(a.document)) : fromStoredInterviewDocument(a.document) })),
     template: template.data!.definition,
   };
 }
+export async function openNextStore(
+  completedId: string,
+  value: unknown,
+  user: { id: string; name: string },
+) {
+  const { storeId } = z.object({ storeId: uuid }).strict().parse(value);
+  const [source, stores] = await Promise.all([bundle(completedId), studioStores(user.id)]);
+  const next = nextStoreOnRun(source, stores, user.id);
+  // A run can be edited while the PDF is open. Never silently substitute
+  // a different stop for the one named on the button.
+  if (!next || next.id !== storeId) return { stores, visit: null };
+
+  // Look beyond the library's recent reports and exclude cancelled drafts.
+  const draft = await db()
+    .from("fa_audit_studio_audits")
+    .select("id,fa_audit_studio_archive(audit_id)")
+    .eq("store_id", next.id)
+    .eq("planned_visit_date", next.plannedDate)
+    .eq("planned_manager_id", user.id)
+    .eq("status", "draft")
+    .is("parent_id", null)
+    .is("fa_audit_studio_archive", "null")
+    .contains("document", { purpose: "store" })
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  checked(draft.data, draft.error);
+  if (draft.data) return { stores, visit: await bundle(draft.data.id) };
+
+  if (!next.address?.trim())
+    throw new StudioError("This store needs an address. Open the visit in Audit Studio to add it.");
+  const today = planningToday();
+  const visit = await createAudit({
+    id: randomUUID(),
+    storeId: next.id,
+    purpose: "store",
+    plannedDate: next.plannedDate,
+    visitDate: next.plannedDate < today ? today : next.plannedDate,
+    address: next.address,
+    auditor: user.name,
+  }, user, true);
+  return { stores, visit };
+}
+
 export async function createAudit(
   value: unknown,
   user: { id: string; name: string },
+  continuingRun = false,
 ) {
   const input = z
     .object({
@@ -229,6 +282,8 @@ export async function createAudit(
   // Older clients only send the visit date. Never infer a different booking
   // from a later edit to that date or accept an assignee from the browser.
   const planned = store.compliance_audit_2_planned_date;
+  if (continuingRun && store.compliance_audit_2_assigned_manager_user_id !== user.id)
+    throw new StudioError("This visit has been reassigned. Check your route in Audit Studio.", 409);
   if (input.purpose === "store" && input.plannedDate && input.plannedDate !== planned)
     throw new StudioError("This visit has been moved or completed. Reload Audit Studio to see the latest plan.", 409);
   const booked =

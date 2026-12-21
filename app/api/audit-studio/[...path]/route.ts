@@ -17,6 +17,7 @@ import {
   bootstrap,
   bundle,
   createAudit,
+  openNextStore,
   saveAudit,
   reserveEvidence,
   confirmEvidence,
@@ -88,6 +89,8 @@ async function dispatch(
     } else if (resource === "audits") {
       if (!id && req.method === "POST")
         result = await createAudit(await body(), user);
+      else if (id && operation === "next-store" && req.method === "POST")
+        result = await openNextStore(id, await body(), user);
       else if (id && operation === "cancel" && req.method === "POST") result = await cancelAudit(id, await body(), user);
       else if(id && operation === "previous-actions" && req.method === "GET") result = await previousStoreActions(id);
       else if(id && operation === "history" && evidenceId && req.method === "GET") {

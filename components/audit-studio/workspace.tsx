@@ -159,7 +159,7 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
   }, []);
   useEffect(() => {
     const reconnect = () => {
-      if (!active) void refresh().catch(e => setError(studioError(e)));
+      if (!active || !data) void refresh().catch(e => setError(studioError(e)));
     };
     window.addEventListener("online", reconnect);
     const onReturn = () => {
@@ -170,7 +170,7 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
       window.removeEventListener("online", reconnect);
       document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [active, refresh]);
+  }, [active, data, refresh]);
   const open = async (id: string, created?: AuditBundle) => {
     setBusy(true);
     setError("");
@@ -203,18 +203,23 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
       setBusy(false);
     }
   };
+  const openStoreVisit = async (visit: AuditBundle, stores?: StudioBootstrap["stores"]) => {
+    setSearch("");
+    setTab("draft");
+    // Keep a newly opened stop findable if the phone loses signal before
+    // the next library refresh.
+    setData(current => current && {
+      ...current,
+      stores: stores ?? current.stores,
+      audits: [visit.audit, ...current.audits.filter(a => a.id !== visit.audit.id)],
+    });
+    await open(visit.audit.id, visit);
+  };
   const start = async (input: NewAudit) => {
     setBusy(true);
     setError("");
     try {
-      const b = await api<AuditBundle>("audits", "POST", input);
-      setSearch("");
-      setTab("draft");
-      setData(
-        current =>
-          current && { ...current, audits: [b.audit, ...current.audits.filter(a => a.id !== b.audit.id)] },
-      );
-      await open(b.audit.id, b);
+      await openStoreVisit(await api<AuditBundle>("audits", "POST", input));
     } catch (e) {
       setError(studioError(e));
     } finally {
@@ -227,6 +232,19 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
         key={active.key}
         initial={active}
         fromOfflineShell={offline}
+        stores={data?.stores ?? []}
+        onNextStore={async storeId => {
+          const { stores, visit } = await api<{ stores: StudioBootstrap["stores"]; visit: AuditBundle | null }>(
+            `audits/${active.bundle.audit.id}/next-store`, "POST", { storeId },
+          );
+          if (active.userId !== userId.current) return;
+          if (!visit) {
+            setData(current => current && { ...current, stores });
+            throw new Error("Your route has changed. Check the updated plan before continuing.");
+          }
+          setRunDate(visit.audit.planned_visit_date ?? undefined);
+          await openStoreVisit(visit, stores);
+        }}
         onBack={async last => {
           const { audit, publication } = last.bundle;
           const finished = !active.bundle.publication && publication?.completed_planned_date;

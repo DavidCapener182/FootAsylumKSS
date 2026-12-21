@@ -126,6 +126,24 @@ async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "
           },
         ],
       });
+    if (path.endsWith(`/audits/${audit.id}/next-store`) && req.method() === "POST" && plan === "run") {
+      const next = initial.stores[2];
+      if (req.postDataJSON().storeId !== next.id || audit.status !== "completed")
+        return route.fulfill({ status: 409, json: { error: "Unexpected stop." } });
+      const document = emptyDocument({
+        storeName: next.store_name, storeCode: next.store_code, address: next.address!,
+        visitDate: next.plannedDate!, auditor: user.name,
+      });
+      document.purpose = "store";
+      const draft: AuditRecord = {
+        ...audit, id: randomUUID(), store_id: next.id, document, status: "draft",
+        revision: 0, result: scoreAudit(TEMPLATE, document),
+      };
+      initial.audits.unshift(draft);
+      return route.fulfill({ json: {
+        stores: initial.stores, visit: { audit: draft, template: TEMPLATE, evidence: [] },
+      } });
+    }
     if (path.endsWith("/audits") && req.method() === "POST") {
       const input = req.postDataJSON();
       const document = {
@@ -467,7 +485,7 @@ async function drawSignature(page: Page) {
   await page.mouse.up();
 }
 
-test("publishing a stop returns to the next store on the auditor's run and keeps the list in order", async ({ page }) => {
+async function publishFirstStop(page: Page) {
   await setup(page, true, "run");
   await expect(page.getByRole("button", { name: /Your planned visits \(4\)/ })).toBeVisible();
   await openDraft(page);
@@ -475,8 +493,48 @@ test("publishing a stop returns to the next store on the auditor's run and keeps
   await page.getByRole("navigation", { name: "Audit page navigation" }).getByRole("button", { name: "Review" }).click();
   await button(page, "Finish").click();
   await button(page, "Complete and publish").click();
+  await expect(page.getByRole("dialog", { name: "Audit report" })
+    .getByRole("button", { name: /Next store.*Glasgow/ })).toBeInViewport({ ratio: 1 });
+}
+
+test("next store opens Visit details directly from the finished PDF without copying the last audit", async ({ page }) => {
+  await publishFirstStop(page);
+  const previous = page.url();
+  await page.getByRole("button", { name: /Next store.*Glasgow/ }).click();
+  await expect(title(page)).toHaveText("Visit details");
+  await expect(page.getByLabel("Store name")).toHaveValue("Glasgow");
+  await expect(page.getByLabel("Store code")).toHaveValue("TEST03");
+  await expect(page.getByLabel("Auditor", { exact: true })).toHaveValue("Sample Auditor");
+  await expect(page.getByLabel("Visit date")).toHaveValue("2099-03-11");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).not.toHaveURL(previous);
+  await expect(page.locator(".studio-identity")).toContainText(/0\/\d+ checks/);
+  await expect(page.getByRole("button", { name: /Next store/ })).toHaveCount(0);
+  await page.context().setOffline(true);
+  await expect(page.getByRole("button", { name: /save status, offline/ })).toBeVisible();
+  await button(page, "Back to Audit Studio").click();
+  await expect(page.getByRole("button", { name: /Glasgow.*Continue audit/ })).toBeVisible();
+  await openDraft(page);
+  await expect(page.getByLabel("Store name")).toHaveValue("Glasgow");
+});
+
+test("next store leaves the saved report open if the run changed during review", async ({ page }) => {
+  await publishFirstStop(page);
+  await page.route("**/audits/*/next-store", route => route.fulfill({ json: { stores: [], visit: null } }));
+  const previous = page.url();
+  await button(page, "Back to audit").click();
+  await page.getByRole("button", { name: /Next store.*Glasgow/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Your route has changed" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Next store/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Completed report" })).toBeVisible();
+  await expect(page).toHaveURL(previous);
+});
+
+test("publishing a stop returns to the next store on the auditor's run and keeps the list in order", async ({ page }) => {
+  await publishFirstStop(page);
   await button(page, "Back to audit").click();
   await expect(page.getByText(/Planned visit complete.*11 Mar 2099/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Next store.*Glasgow/ })).toBeVisible();
   await button(page, "Back to Audit Studio").click();
   await expect(page.getByRole("button", { name: /Drafts 0/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /Next on your run.*Glasgow.*Open visit/ })).toBeVisible();
@@ -509,6 +567,7 @@ test("sign-off supports undo, explicit confirmation, paged PDF and completed rea
   await button(page, "Finish").click();
   await button(page, "Complete practice").click();
   const viewer = page.getByRole("dialog", { name: "Audit report" });
+  await expect(viewer.getByRole("button", { name: /Next store/ })).toHaveCount(0);
   await expect(viewer.getByRole("link", { name: "Download PDF" })).toBeVisible();
   const number = viewer.getByLabel("PDF page number");
   await expect(number).toBeEnabled();

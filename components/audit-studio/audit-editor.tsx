@@ -1,6 +1,7 @@
 "use client";
 
 import { visitFraEnabled } from "@/lib/audit-studio/config";
+import { ArrowRight, Loader2 } from "lucide-react";
 
 import { auditLabel } from "@/lib/audit/cycles";
 import { clientId } from "@/lib/audit-studio/client-id";
@@ -28,6 +29,7 @@ import type {
   Response as AnswerResponse,
   SiteDetails,
   StaffInterviewTarget,
+  StoreOption,
 } from "@/lib/audit-studio/types";
 import { makePreview } from "@/lib/audit-studio/preview";
 import { StaffInterviews } from "./staff-interviews";
@@ -47,6 +49,7 @@ import {
 import { button, primary, panel, ConfirmAction } from "./controls";
 import {
   checkProgress,
+  nextStoreOnRun,
   resumeSection,
   reviewPage,
   visitLabel,
@@ -57,11 +60,15 @@ import {
 export function AuditEditor({
   initial,
   fromOfflineShell = false,
+  stores,
+  onNextStore,
   onBack,
   onRevision,
 }: {
   initial: DeviceDraft;
   fromOfflineShell?: boolean;
+  stores: StoreOption[];
+  onNextStore: (storeId: string) => Promise<void>;
   onBack: (draft: DeviceDraft) => void;
   onRevision: (bundle: AuditBundle) => Promise<void>;
 }) {
@@ -86,6 +93,7 @@ export function AuditEditor({
     ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [openingStore, setOpeningStore] = useState(false),
     [online, setOnline] = useState(true),
     [conflict, setConflict] = useState<AuditBundle | null>(null),
     [files, setFiles] = useState<LocalEvidence[]>([]),
@@ -535,6 +543,36 @@ export function AuditEditor({
       setBusy(false);
     }
   };
+  const next = nextStoreOnRun(b, stores, initial.userId);
+  const continueRun = async () => {
+    if (!next || busy || !navigator.onLine) return;
+    setBusy(true);
+    setOpeningStore(true);
+    setError("");
+    try {
+      await onNextStore(next.id);
+    } catch (e) {
+      setError(studioError(e));
+    } finally {
+      setOpeningStore(false);
+      setBusy(false);
+    }
+  };
+  const nextStoreButton = next && (
+    <button
+      type="button"
+      className="studio-button studio-next-store"
+      onClick={continueRun}
+      disabled={!online || busy}
+      aria-busy={openingStore}
+    >
+      <span>
+        <small>{openingStore ? "Opening…" : online ? "Next store" : "Reconnect to open"}</small>
+        {next.store_name}
+      </span>
+      {openingStore ? <Loader2 aria-hidden className="animate-spin" size={19} /> : <ArrowRight aria-hidden size={19} />}
+    </button>
+  );
   const revise = async () => {
     setBusy(true);
     setError("");
@@ -715,7 +753,7 @@ export function AuditEditor({
     <div className="studio-surface audit-studio-editor">
       {buildingReport && <BuildingReport />}
       {completed && reportOpen && (
-        <CompletedViewer bundle={b} close={() => setReportOpen(false)} error={error} />
+        <CompletedViewer bundle={b} close={() => setReportOpen(false)} error={error} nextStore={nextStoreButton} />
       )}
       {confirmFinish && (
         <ConfirmAction
@@ -840,6 +878,7 @@ export function AuditEditor({
               {review ? (
                 <AuditReview
                   bundle={b}
+                  nextStore={!reportOpen && nextStoreButton}
                   doc={doc}
                   score={score}
                   progress={progress}

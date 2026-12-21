@@ -7,6 +7,7 @@ import type { AuditRecord, DeviceDraft, StudioBootstrap } from "./types";
 import {
   storesByArea,
   searchStores,
+  nextStoreOnRun,
   plannedVisits,
   visitStoreGroups,
   planLabel,
@@ -272,6 +273,40 @@ describe("Choosing an audit store by area", () => {
     expect(plannedVisits(others, today).map(s => s.id)).toEqual(["a", "d", "c", "b"]);
     expect(visitStoreGroups(searchStores(storesByArea(route), "Glasgow", "all"), today).map(g => g.label))
       .toEqual(["Other planned visits"]);
+  });
+  it("offers the first remaining stop on the confirmed run, even if the visit date changed", () => {
+    const day = "2027-01-06";
+    const done = copy().bundle;
+    done.audit.status = "completed";
+    done.audit.document.purpose = "store";
+    done.audit.document.site.visitDate = "2027-01-08";
+    done.audit.planned_manager_id = "user";
+    done.audit.store_id = stores[0].id;
+    done.publication = {
+      audit_year: 2027, audit_number: 1, pdf_path: "report.pdf",
+      published_at: "2027-01-08T12:00:00Z", completed_planned_date: day,
+    };
+    const others = [
+      { ...stores[0], plannedDate: day, routeSequence: 1, assignedToYou: true },
+      { ...stores[1], plannedDate: day, routeSequence: 1, assignedToYou: false },
+      { ...stores[2], plannedDate: "2027-01-08", routeSequence: 1, assignedToYou: true },
+    ];
+    const route = [
+      ...others,
+      { ...stores[4], plannedDate: day, routeSequence: 3, assignedToYou: true },
+      { ...stores[3], plannedDate: day, routeSequence: 2, assignedToYou: true },
+    ];
+    expect(nextStoreOnRun(done, route, "user")?.id).toBe(stores[3].id);
+    expect(nextStoreOnRun(done, others, "user")).toBeUndefined();
+    expect(nextStoreOnRun(done, route, "colleague")).toBeUndefined();
+    expect(nextStoreOnRun({ ...done, publication: null }, route, "user")).toBeUndefined();
+    for (const audit of [
+      { ...done.audit, status: "draft" as const },
+      { ...done.audit, parent_id: "original" },
+      { ...done.audit, document: { ...done.audit.document, purpose: "practice" as const } },
+    ]) expect(nextStoreOnRun({ ...done, audit }, route, "user")).toBeUndefined();
+    done.publication.completed_planned_date = null;
+    expect(nextStoreOnRun(done, route, "user")).toBeUndefined();
   });
   it("finishes the active run even when overdue and goes back to normal order after its final stop", () => {
     const today = "2027-01-08", run = "2027-01-06";

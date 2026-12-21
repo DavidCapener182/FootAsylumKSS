@@ -154,6 +154,7 @@ function PublishedReport({
 
 export function AuditReview({
   bundle,
+  nextStore,
   doc,
   score,
   progress,
@@ -168,6 +169,7 @@ export function AuditReview({
   saveMessage,
 }: {
   bundle: AuditBundle;
+  nextStore?: ReactNode;
   doc: AuditDocument;
   score: ScoreResult;
   progress: ReturnType<typeof checkProgress>;
@@ -222,6 +224,7 @@ export function AuditReview({
           </li>
         </ul>
       </div>
+      {nextStore}
       {provisional && (
         <p className="text-sm text-[var(--studio-text)]">
           The audit score will appear when you’ve answered all the checks.

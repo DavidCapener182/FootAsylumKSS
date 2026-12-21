@@ -12,6 +12,7 @@ import {
 } from "./staff-interviews";
 import { interviewAssessment } from "./interview-practical";
 import type {
+  AuditBundle,
   AuditDocument,
   AuditRecord,
   DeviceDraft,
@@ -101,6 +102,23 @@ export function plannedVisits(stores: StoreOption[], today: string, runDate?: st
         storeOrder.compare(a.store_name, b.store_name)
       );
     });
+}
+
+export function nextStoreOnRun(
+  { audit, publication }: AuditBundle,
+  stores: StoreOption[],
+  userId: string,
+) {
+  // Only the publication receipt confirms a booked stop was closed. The
+  // editable visit date may differ from the day the run was planned for.
+  const day = publication?.completed_planned_date;
+  if (
+    !day || audit.status !== "completed" || audit.document.purpose !== "store" ||
+    audit.parent_id || audit.planned_manager_id !== userId
+  ) return;
+  return plannedVisits(stores, day).find(
+    s => s.assignedToYou && s.plannedDate === day && s.id !== audit.store_id,
+  );
 }
 
 export function visitStoreGroups(groups: ReturnType<typeof storesByArea>, today: string, runDate?: string) {
