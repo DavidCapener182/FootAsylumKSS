@@ -84,13 +84,14 @@ export function plannedVisits(stores: StoreOption[], today: string) {
   return stores
     .filter((s): s is StoreOption & { plannedDate: string } => !!s.plannedDate)
     .sort((a, b) => {
+      // Ownership takes priority even when a colleague's route starts sooner.
+      if (!!a.assignedToYou !== !!b.assignedToYou) return a.assignedToYou ? -1 : 1;
       const earlier = a.plannedDate < today;
       const otherEarlier = b.plannedDate < today;
       if (earlier !== otherEarlier) return earlier ? 1 : -1;
       // Today's route and future dates first, then any missed bookings (most recent first).
       return (
         (earlier ? b.plannedDate.localeCompare(a.plannedDate) : a.plannedDate.localeCompare(b.plannedDate)) ||
-        Number(!!b.assignedToYou) - Number(!!a.assignedToYou) ||
         (a.routeSequence ?? Number.MAX_SAFE_INTEGER) - (b.routeSequence ?? Number.MAX_SAFE_INTEGER) ||
         storeOrder.compare(a.store_name, b.store_name)
       );
@@ -104,11 +105,10 @@ export function visitStoreGroups(groups: ReturnType<typeof storesByArea>, today:
   );
   if (!planned.length) return groups;
   return [
-    { code: "planned", label: "Planned visits", stores: planned },
-    ...groups
-      .map(group => ({ ...group, stores: group.stores.filter(s => !s.plannedDate) }))
-      .filter(group => group.stores.length),
-  ];
+    { code: "mine", label: "Your planned visits", stores: planned.filter(s => s.assignedToYou) },
+    { code: "planned", label: "Other planned visits", stores: planned.filter(s => !s.assignedToYou) },
+    ...groups.map(group => ({ ...group, stores: group.stores.filter(s => !s.plannedDate) })),
+  ].filter(group => group.stores.length);
 }
 
 export function planLabel(date: string, today: string) {

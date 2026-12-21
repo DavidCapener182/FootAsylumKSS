@@ -4,7 +4,7 @@ Active Admin and Operations users can open Audit Studio under Assurance or from 
 
 ## Workflow
 
-The next outstanding visit from Route Planning appears at the top of **Drafts**. Tap **Open visit** to check the store and date, or **Continue audit** to resume the matching store draft. **New audit** lists planned stores first. Today's visits come first in route order, prioritising your own visits for that day, followed by future visits and any missed dates. Past bookings default to today's date. Confirm the actual visit date before you start. Opening a plan alone does not create a draft or change the booking.
+The top of **Drafts** shows the next outstanding visit assigned to your account in Route Planning. Tap **Open visit** to check the store and date or **Continue audit** to resume the matching store draft. If you have more visits, tap **View all**. The **New audit** list shows your bookings first, then other planned visits. Each group starts with today's stops in route order, followed by upcoming visits and any missed dates. Past bookings default to today's date. Confirm the actual visit date before you start. Opening a plan alone does not create a draft or change the booking.
 
 For another store, choose **New audit** and pick an area or search for a store by name, area, code or postcode. Active stores are grouped by their internal region, just like the Stores directory. Names are alphabetical within each group. Unassigned stores come last. Select **Store audit** or **Practice**, then confirm the auditor, local visit date and address. If a draft already exists for that store and type, the start screen also offers to resume it. The library separates drafts from completed reports. Search accepts a combination of store, auditor and date terms.
 

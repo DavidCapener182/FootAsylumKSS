@@ -235,8 +235,15 @@ export function AuditLibrary({
   const results = (tab === "draft" ? drafts : completed).filter(e => matchesAudit(e.audit, search));
   const canStart = !!data && online && !loading;
   const today = localVisitDate();
-  const next =
-    canStart && tab === "draft" && !search.trim() ? plannedVisits(data.stores, today)[0] : undefined;
+  const chooseStore = () => {
+    clearError();
+    setCreating(true);
+  };
+  const myVisits =
+    canStart && tab === "draft" && !search.trim()
+      ? plannedVisits(data.stores, today).filter(store => store.assignedToYou)
+      : [];
+  const next = myVisits[0];
   const plannedDraft =
     next &&
     results.find(
@@ -261,14 +268,7 @@ export function AuditLibrary({
               <span className="md:hidden">Store visits</span>
             </h1>
           </div>
-          <button
-            className={primary}
-            disabled={!canStart || busy}
-            onClick={() => {
-              clearError();
-              setCreating(true);
-            }}
-          >
+          <button className={primary} disabled={!canStart || busy} onClick={chooseStore}>
             <Plus size={19} /> New audit
           </button>
         </header>
@@ -328,6 +328,12 @@ export function AuditLibrary({
             <Flame size={17} /> Fire risk assessments <ArrowRight size={16} />
           </Link>
         )}
+        {myVisits.length > 1 && (
+          <button type="button" className="studio-plan-heading" disabled={busy} onClick={chooseStore}>
+            <span>Your planned visits ({myVisits.length})</span>
+            <span>View all <ChevronRight size={16} /></span>
+          </button>
+        )}
         {next && !plannedDraft && (
           <button
             type="button"
@@ -341,7 +347,7 @@ export function AuditLibrary({
             <CalendarDays size={22} />
             <span className="min-w-0 flex-1">
               <span className="studio-kicker">
-                {next.assignedToYou ? "Your planned visit" : "Planned visit"}
+                {myVisits.length > 1 ? "Next visit" : "Your planned visit"}
               </span>
               <strong>{next.store_name}</strong>
               <span>

@@ -254,7 +254,26 @@ describe("Choosing an audit store by area", () => {
     expect(searchStores(groups, "", "").map(g => g.label)).toEqual(["Unassigned"]);
     expect(searchStores(groups, "", "all").flatMap(g => g.stores)).toHaveLength(5);
   });
-  it("puts today's visits first, following the auditor's route, then future dates and earlier bookings", () => {
+  it("puts the signed-in auditor's whole route ahead of earlier team bookings", () => {
+    const today = "2027-01-05";
+    const route = [
+      { ...stores[0], plannedDate: today, routeSequence: 1, assignedToYou: false },
+      { ...stores[1], plannedDate: "2027-02-02", routeSequence: 2, assignedToYou: true },
+      { ...stores[2], plannedDate: "2027-02-02", routeSequence: 1, assignedToYou: true },
+      { ...stores[3], plannedDate: "2027-01-06", routeSequence: 1, assignedToYou: false },
+      { ...stores[4], assignedToYou: false },
+    ];
+    expect(plannedVisits(route, today).map(s => s.id)).toEqual(["c", "b", "a", "d"]);
+    const groups = visitStoreGroups(storesByArea(route), today);
+    expect(groups.slice(0, 2).map(g => g.label)).toEqual(["Your planned visits", "Other planned visits"]);
+    expect(groups.map(g => g.stores.map(s => s.id))).toEqual([["c", "b"], ["a", "d"], ["e"]]);
+
+    const others = route.map(s => ({ ...s, assignedToYou: !s.assignedToYou }));
+    expect(plannedVisits(others, today).map(s => s.id)).toEqual(["a", "d", "c", "b"]);
+    expect(visitStoreGroups(searchStores(storesByArea(route), "Glasgow", "all"), today).map(g => g.label))
+      .toEqual(["Other planned visits"]);
+  });
+  it("keeps today's route, future dates and missed bookings in order for each auditor", () => {
     const today = "2026-12-31";
     const route = [
       { ...stores[0], plannedDate: "2026-12-30" },
@@ -265,11 +284,11 @@ describe("Choosing an audit store by area", () => {
       { ...stores[4], id: "f", plannedDate: null },
     ];
     expect(plannedVisits(route, today).map(s => s.id)).toEqual(["d", "c", "e", "b", "a"]);
-    expect(plannedVisits(route, "2027-01-01")[0].id).toBe("b");
+    expect(plannedVisits(route, "2027-01-01").map(s => s.id)).toEqual(["d", "c", "b", "e", "a"]);
     expect(planLabel(today, today)).toBe("Today · 31 Dec 2026");
     const groups = storesByArea(route);
     const sorted = visitStoreGroups(groups, today);
-    expect(sorted.map(g => g.code)).toEqual(["planned", "A1"]);
+    expect(sorted.map(g => g.code)).toEqual(["mine", "planned", "A1"]);
     expect(sorted.flatMap(g => g.stores.map(s => s.id))).toEqual(["d", "c", "e", "b", "a", "f"]);
     expect(visitStoreGroups(searchStores(groups, "", "A2"), today).map(g => g.stores.map(s => s.id))).toEqual(
       [["c"]],

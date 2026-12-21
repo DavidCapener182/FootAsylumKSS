@@ -188,7 +188,6 @@ export function StartAudit({
                                 <small className="studio-plan-date">
                                   {planLabel(s.plannedDate, today)}
                                   {s.region && ` · ${s.region}`}
-                                  {s.assignedToYou && " · Your visit"}
                                 </small>
                               )}
                               <small>{[s.store_code, s.address].filter(Boolean).join(" · ")}</small>
@@ -210,7 +209,9 @@ export function StartAudit({
                   <strong>{store.store_name}</strong>
                   {store.store_code && <small>{store.store_code}</small>}
                   {store.plannedDate && (
-                    <small className="studio-plan-date">Planned for {visitLabel(store.plannedDate)}</small>
+                    <small className="studio-plan-date">
+                      {store.assignedToYou ? "Your visit" : "Team visit"} · {visitLabel(store.plannedDate)}
+                    </small>
                   )}
                 </div>
                 <button className="min-h-11 text-sm font-semibold underline" onClick={() => choose()}>

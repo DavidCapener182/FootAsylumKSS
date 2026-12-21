@@ -7,7 +7,7 @@ export const visitChapters = [
     title: "Start a visit",
     topics: "Planned visits, drafts, practice and terms",
     steps: [
-      "Planned visits appear first. Tap Open visit or Continue audit for an existing draft. Under New audit, choose a planned visit, pick an area or search by name, code or postcode.",
+      "Your next planned visit appears first. Tap Open visit or Continue audit for an existing draft. Under New audit, your visits come before the team’s. Choose a store, filter by area or search by name, code or postcode.",
       "Select Practice for training. Choose Store audit only for a real visit. Completing a store audit sends the report, score and actions to the store tracker.",
       "Check your name, the visit date and address. Start the audit, check Visit details and tap Next.",
       "Open the assessment terms to read them. They appear in the report automatically. Record anything you couldn’t check and why.",

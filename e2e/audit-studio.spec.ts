@@ -12,7 +12,7 @@ import type { AuditRecord, StudioBootstrap } from "../lib/audit-studio/types";
 // create, cancel, upload evidence to, or complete an audit on a live account.
 test.use({ serviceWorkers: "block" });
 
-async function setup(page: Page, filled = false, plan?: "upcoming" | "draft") {
+async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "team") {
   const user = { id: randomUUID(), name: "Sample Auditor" };
   const store = {
     id: randomUUID(),
@@ -59,7 +59,20 @@ async function setup(page: Page, filled = false, plan?: "upcoming" | "draft") {
       { ...store, id: randomUUID(), store_name: "Glasgow", store_code: "TEST03", region: "A1" },
       { ...store, id: randomUUID(), store_name: "Aberdeen", store_code: "TEST04", region: "A1" },
     );
-    initial.stores[0] = { ...store, plannedDate: "2099-03-11", assignedToYou: true, region: "A2" };
+    initial.stores[0] = { ...store, plannedDate: "2099-03-11", assignedToYou: plan !== "team", region: "A2" };
+    // A colleague's visit is earlier and must never displace the signed-in auditor's.
+    initial.stores[1].plannedDate = "2099-01-05";
+    if (plan === "upcoming") {
+      initial.stores.push({
+        ...store,
+        id: randomUUID(),
+        store_name: "Newcastle",
+        store_code: "TEST05",
+        region: "A2",
+        plannedDate: "2099-03-12",
+        assignedToYou: true,
+      });
+    }
     if (plan === "draft") {
       doc.purpose = "store";
       doc.site.visitDate = "2099-03-11";
@@ -323,21 +336,43 @@ test("planned stores appear once before the area groups, with the right editable
   await button(page, "Change").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { level: 3 })).toHaveText([
-    /Planned visits/,
+    /Your planned visits/,
+    /Other planned visits/,
     /North & Scotland/,
-    /Yorkshire & Midlands/,
   ]);
   await expect(dialog.getByRole("region").getByRole("button")).toHaveText([
     /Sample Store/,
+    /Newcastle/,
+    /York/,
     /Aberdeen/,
     /Glasgow/,
-    /York/,
   ]);
   await page.getByLabel("Filter stores by area").selectOption("A1");
   await expect(dialog.getByRole("heading", { level: 3 })).toHaveCount(1);
   await page.getByLabel("Choose a store").fill("TEST03");
   await dialog.getByRole("button", { name: /Glasgow/ }).click();
   await expect(page.getByLabel("Visit date")).not.toHaveValue(/2099/);
+});
+
+test("View all opens personal plans first and keeps the team's bookings searchable", async ({ page }) => {
+  await setup(page, false, "upcoming");
+  await page.getByRole("button", { name: /Your planned visits \(2\).*View all/ }).click();
+  const dialog = page.getByRole("dialog");
+  const personal = dialog.getByRole("region", { name: "Your planned visits" });
+  await expect(personal.getByRole("button")).toHaveText([/Sample Store/, /Newcastle/]);
+  await page.getByLabel("Choose a store").fill("York TEST02");
+  await expect(personal).toHaveCount(0);
+  await dialog.getByRole("button", { name: /York/ }).click();
+  await expect(dialog.getByText(/Team visit.*5 Jan 2099/)).toBeVisible();
+});
+
+test("a team booking is available without becoming someone else's next visit", async ({ page }) => {
+  await setup(page, false, "team");
+  await expect(page.getByRole("button", { name: /Open visit/ })).toHaveCount(0);
+  await button(page, "New audit").click();
+  await expect(page.getByRole("region", { name: "Your planned visits" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Other planned visits" }).getByRole("button"))
+    .toHaveText([/York/, /Sample Store/]);
 });
 
 test("the matching planned store draft takes priority over a more recent edit", async ({ page }) => {
