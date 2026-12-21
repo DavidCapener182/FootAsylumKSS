@@ -34,12 +34,14 @@ export type NewAudit = {
   storeId: string;
   auditor: string;
   purpose: "store" | "practice";
+  plannedDate: string | null;
   visitDate: string;
   address: string;
 };
 
 export function StartAudit({
   data,
+  runDate,
   initialStore,
   drafts,
   busy,
@@ -50,6 +52,7 @@ export function StartAudit({
   resume,
 }: {
   data: StudioBootstrap;
+  runDate?: string;
   initialStore?: StoreOption;
   drafts: AuditRecord[];
   busy: boolean;
@@ -74,7 +77,7 @@ export function StartAudit({
   const results = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState("all");
   const groups = useMemo(() => storesByArea(data.stores), [data.stores]);
-  const filtered = visitStoreGroups(searchStores(groups, query, area), today);
+  const filtered = visitStoreGroups(searchStores(groups, query, area), today, runDate);
   const stores = filtered.flatMap(group => group.stores);
   const findStores = (value: string, code = area) => {
     setQuery(value);
@@ -288,6 +291,7 @@ export function StartAudit({
                     id,
                     storeId: store.id,
                     purpose,
+                    plannedDate: purpose === "store" ? store.plannedDate ?? null : null,
                     visitDate,
                     auditor: auditor.trim(),
                     address: address.trim(),

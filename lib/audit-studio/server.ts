@@ -95,7 +95,11 @@ export async function bundle(id: string): Promise<AuditBundle> {
   checked(t.data, t.error);
   checked(e.data, e.error);
   const [publication, history] = await Promise.all([
-    client.from("fa_audit_studio_publications").select("audit_year,audit_number,published_at,pdf_path").eq("audit_id",id).maybeSingle(),
+    client
+      .from("fa_audit_studio_publications")
+      .select("audit_year,audit_number,published_at,pdf_path,completed_planned_date")
+      .eq("audit_id", id)
+      .maybeSingle(),
     client.from("fa_store_audit_history").select("id,kind,audit_year,audit_number,visit_date,pdf_path,percentage").eq("store_id",data.store_id).order("visit_date",{ascending:false}).limit(100),
   ]);
   // During rolling deployment the optional history migration can follow the app.
@@ -192,6 +196,7 @@ export async function createAudit(
       id: uuid,
       storeId: uuid,
       purpose: z.enum(["store", "practice"]).default("practice"),
+      plannedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
       visitDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       auditor: z.string().trim().min(1).max(200),
       address: z.string().trim().min(1).max(2000),
@@ -214,12 +219,21 @@ export async function createAudit(
   }
   const { data: store, error } = await client
     .from("fa_stores")
-    .select("id,store_name,store_code,address_line_1,city,postcode,is_active")
+    .select(`id,store_name,store_code,address_line_1,city,postcode,is_active,
+      compliance_audit_2_planned_date,compliance_audit_2_assigned_manager_user_id`)
     .eq("id", input.storeId)
     .single();
   checked(store, error);
   if (!store?.is_active || shouldHideStore(store))
     throw new StudioError("Choose an active Footasylum store.");
+  // Older clients only send the visit date. Never infer a different booking
+  // from a later edit to that date or accept an assignee from the browser.
+  const planned = store.compliance_audit_2_planned_date;
+  if (input.purpose === "store" && input.plannedDate && input.plannedDate !== planned)
+    throw new StudioError("This visit has been moved or completed. Reload Audit Studio to see the latest plan.", 409);
+  const booked =
+    input.purpose === "store" && planned &&
+    (input.plannedDate === planned || (input.plannedDate === undefined && input.visitDate === planned));
   const document = validateDocument(
     withCurrentInterviewScoring(emptyDocument({
       storeName: store.store_name,
@@ -237,6 +251,8 @@ export async function createAudit(
     store_id: input.storeId,
     template_version: TEMPLATE.version,
     created_by: user.id,
+    planned_visit_date: booked ? planned : null,
+    planned_manager_id: booked ? store.compliance_audit_2_assigned_manager_user_id : null,
     document,
     result: scoreAudit(TEMPLATE, document),
   });

@@ -273,6 +273,20 @@ describe("Choosing an audit store by area", () => {
     expect(visitStoreGroups(searchStores(storesByArea(route), "Glasgow", "all"), today).map(g => g.label))
       .toEqual(["Other planned visits"]);
   });
+  it("finishes the active run even when overdue and goes back to normal order after its final stop", () => {
+    const today = "2027-01-08", run = "2027-01-06";
+    const route = [
+      { ...stores[0], plannedDate: today, assignedToYou: true },
+      { ...stores[1], plannedDate: run, routeSequence: 3, assignedToYou: true },
+      { ...stores[2], plannedDate: run, routeSequence: 2, assignedToYou: true },
+      { ...stores[3], plannedDate: run, routeSequence: 1, assignedToYou: false },
+      { ...stores[4], plannedDate: null, assignedToYou: false },
+    ];
+    expect(plannedVisits(route, today, run).map(s => s.id)).toEqual(["c", "b", "a", "d"]);
+    expect(visitStoreGroups(storesByArea(route), today, run)[0].stores.map(s => s.id)).toEqual(["c", "b", "a"]);
+    const remaining = route.filter(s => !s.assignedToYou || s.plannedDate !== run);
+    expect(plannedVisits(remaining, today, run).map(s => s.id)).toEqual(["a", "d"]);
+  });
   it("keeps today's route, future dates and missed bookings in order for each auditor", () => {
     const today = "2026-12-31";
     const route = [

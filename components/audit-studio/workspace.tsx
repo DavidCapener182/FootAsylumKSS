@@ -72,6 +72,7 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
   const [active, setActive] = useState<DeviceDraft | null>(null),
     [online, setOnline] = useState(true),
     [search, setSearch] = useState(""),
+    [runDate, setRunDate] = useState<string>(),
     [tab, setTab] = useState<"draft" | "completed">("draft"),
     [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -142,15 +143,18 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
     });
     return () => subscription.unsubscribe();
   }, []);
+  const refreshId = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++refreshId.current;
     const account = userId.current;
     if (!account) return;
     const local = await listDrafts(account);
-    if (account !== userId.current) return;
+    if (request !== refreshId.current || account !== userId.current) return;
     setDeviceDrafts(local);
     if (navigator.onLine) {
       const latest = await api<StudioBootstrap>("bootstrap");
-      if (account === userId.current && latest.user.id === account) setData(latest);
+      if (request === refreshId.current && account === userId.current && latest.user.id === account)
+        setData(latest);
     }
   }, []);
   useEffect(() => {
@@ -224,7 +228,28 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
         initial={active}
         fromOfflineShell={offline}
         onBack={async last => {
-          setTab(last.bundle.audit.status === "completed" ? "completed" : "draft");
+          const { audit, publication } = last.bundle;
+          const finished = !active.bundle.publication && publication?.completed_planned_date;
+          if (finished) {
+            setTab("draft");
+            setSearch("");
+            setRunDate(audit.planned_manager_id === userId.current ? finished : undefined);
+            // Retire only the confirmed stop immediately, even if the refresh
+            // is slow or the phone loses signal after publishing the report.
+            setData(
+              current =>
+                current && {
+                  ...current,
+                  stores: current.stores.map(store =>
+                    store.id === audit.store_id && store.plannedDate === finished
+                      ? { ...store, plannedDate: null, assignedToYou: false, routeSequence: null }
+                      : store,
+                  ),
+                },
+            );
+          } else {
+            setTab(audit.status === "completed" ? "completed" : "draft");
+          }
           setDeviceDrafts(previous => [last, ...previous.filter(d => d.key !== last.key)]);
           setActive(null);
           setAuditLocation();
@@ -244,6 +269,7 @@ export function AuditStudioWorkspace({ initial, offline = false }: Props) {
   return (
     <AuditLibrary
       data={data}
+      runDate={runDate}
       deviceDrafts={deviceDrafts}
       loading={loading}
       online={online}

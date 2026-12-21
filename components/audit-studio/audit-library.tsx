@@ -198,6 +198,7 @@ function AuditRow({
 
 export function AuditLibrary({
   data,
+  runDate,
   deviceDrafts,
   loading,
   online,
@@ -213,6 +214,7 @@ export function AuditLibrary({
   setSearch,
 }: {
   data?: StudioBootstrap;
+  runDate?: string;
   deviceDrafts: DeviceDraft[];
   loading: boolean;
   online: boolean;
@@ -241,7 +243,7 @@ export function AuditLibrary({
   };
   const myVisits =
     canStart && tab === "draft" && !search.trim()
-      ? plannedVisits(data.stores, today).filter(store => store.assignedToYou)
+      ? plannedVisits(data.stores, today, runDate).filter(store => store.assignedToYou)
       : [];
   const next = myVisits[0];
   const plannedDraft =
@@ -251,12 +253,25 @@ export function AuditLibrary({
         audit.status === "draft" &&
         audit.store_id === next.id &&
         audit.document.purpose === "store" &&
-        audit.document.site.visitDate === next.plannedDate,
+        !audit.parent_id &&
+        (audit.planned_visit_date === undefined
+          ? audit.document.site.visitDate === next.plannedDate
+          : audit.planned_visit_date === next.plannedDate && audit.planned_manager_id === data?.user.id),
     );
   const matching = plannedDraft
     ? [plannedDraft, ...results.filter(entry => entry !== plannedDraft)]
     : results;
   const featured = !search.trim() && matching[0]?.audit.status === "draft";
+  const finishedRun = runDate && canStart && tab === "draft" && !search.trim() && !next;
+  const fraLink = visitFraEnabled() &&
+    online &&
+    data &&
+    (tab === "completed" ||
+      completed.some(e => e.audit.document.purpose === "store" && e.audit.document.fraCapture)) && (
+      <Link className="studio-button mb-3" prefetch={false} href="/audit-studio/fra-pilot">
+        <Flame size={17} /> Fire risk assessments <ArrowRight size={16} />
+      </Link>
+    );
   return (
     <div className="studio-surface studio-library">
       <div className="studio-library-inner">
@@ -323,15 +338,13 @@ export function AuditLibrary({
             <VisitHelp online={online} />
           </div>
         </div>
-        {visitFraEnabled() && online && data && (tab === "completed" || completed.some(e => e.audit.document.purpose === "store" && e.audit.document.fraCapture)) && (
-          <Link className="studio-button" prefetch={false} href="/audit-studio/fra-pilot">
-            <Flame size={17} /> Fire risk assessments <ArrowRight size={16} />
-          </Link>
-        )}
+        {plannedDraft && fraLink}
         {myVisits.length > 1 && (
           <button type="button" className="studio-plan-heading" disabled={busy} onClick={chooseStore}>
             <span>Your planned visits ({myVisits.length})</span>
-            <span>View all <ChevronRight size={16} /></span>
+            <span>
+              View all <ChevronRight size={16} />
+            </span>
           </button>
         )}
         {next && !plannedDraft && (
@@ -347,7 +360,11 @@ export function AuditLibrary({
             <CalendarDays size={22} />
             <span className="min-w-0 flex-1">
               <span className="studio-kicker">
-                {myVisits.length > 1 ? "Next visit" : "Your planned visit"}
+                {next.plannedDate === runDate
+                  ? "Next on your run"
+                  : myVisits.length > 1
+                    ? "Next visit"
+                    : "Your planned visit"}
               </span>
               <strong>{next.store_name}</strong>
               <span>
@@ -360,6 +377,7 @@ export function AuditLibrary({
             </span>
           </button>
         )}
+        {!plannedDraft && fraLink}
         {loading ? (
           <div role="status" className="studio-empty">
             <Loader2 size={24} className="animate-spin" />
@@ -385,26 +403,37 @@ export function AuditLibrary({
             ))}
           </ul>
         ) : (
-          !error && (
+          !error &&
+          !next && (
             <section className="studio-empty">
-              {search ? <Search size={26} /> : <FileText size={28} />}
+              {search ? (
+                <Search size={26} />
+              ) : finishedRun ? (
+                <FileCheck2 size={28} />
+              ) : (
+                <FileText size={28} />
+              )}
               <h2 className="studio-display">
                 {search
                   ? "No matching audits"
                   : !online
                     ? "No saved copies"
-                    : tab === "draft"
-                      ? "No drafts yet"
-                      : "No completed audits yet"}
+                    : finishedRun
+                      ? "No more planned visits"
+                      : tab === "draft"
+                        ? "No drafts yet"
+                        : "No completed audits yet"}
               </h2>
               <p>
                 {search
                   ? "Try a different store, auditor or visit date."
                   : !online
                     ? "Open an audit online first to prepare it for offline use."
-                    : tab === "draft"
-                      ? "Choose New audit to start a store visit or practise the checks."
-                      : "Completed audits and their saved reports will appear here."}
+                    : finishedRun
+                      ? "You can find your saved reports in Completed."
+                      : tab === "draft"
+                        ? "Choose New audit to start a store visit or practise the checks."
+                        : "Completed audits and their saved reports will appear here."}
               </p>
               {search && (
                 <button className={button} onClick={() => setSearch("")}>
@@ -427,6 +456,7 @@ export function AuditLibrary({
       {creating && data && (
         <StartAudit
           data={data}
+          runDate={runDate}
           initialStore={typeof creating === "object" ? creating : undefined}
           drafts={drafts.map(d => d.audit)}
           busy={busy}

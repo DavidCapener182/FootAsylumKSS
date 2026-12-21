@@ -144,6 +144,8 @@ export type AuditRecord = {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  planned_visit_date?: string | null;
+  planned_manager_id?: string | null;
   parent_id: string | null;
   pdf_path: string | null;
   pdf_sha256: string | null;
@@ -156,7 +158,13 @@ export type AuditBundle = {
   template: StudioTemplate;
   evidence: Evidence[];
   previousActions?: PreviousAction[];
-  publication?: { audit_year: number; audit_number: number; published_at: string; pdf_path: string } | null;
+  publication?: {
+    audit_year: number;
+    audit_number: number;
+    published_at: string;
+    pdf_path: string;
+    completed_planned_date?: string | null;
+  } | null;
   history?: Array<{ id: string; kind: string; audit_year: number; audit_number: number | null; visit_date: string; pdf_path: string | null; percentage: number | null }>;
 };
 export type SectionScore = {

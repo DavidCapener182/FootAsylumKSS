@@ -80,12 +80,17 @@ export function localVisitDate(now = new Date()) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-export function plannedVisits(stores: StoreOption[], today: string) {
+export function plannedVisits(stores: StoreOption[], today: string, runDate?: string) {
   return stores
     .filter((s): s is StoreOption & { plannedDate: string } => !!s.plannedDate)
     .sort((a, b) => {
       // Ownership takes priority even when a colleague's route starts sooner.
       if (!!a.assignedToYou !== !!b.assignedToYou) return a.assignedToYou ? -1 : 1;
+      // Finish the run just started, including a route being worked a day late.
+      if (a.assignedToYou && runDate && a.plannedDate !== b.plannedDate) {
+        if (a.plannedDate === runDate) return -1;
+        if (b.plannedDate === runDate) return 1;
+      }
       const earlier = a.plannedDate < today;
       const otherEarlier = b.plannedDate < today;
       if (earlier !== otherEarlier) return earlier ? 1 : -1;
@@ -98,10 +103,11 @@ export function plannedVisits(stores: StoreOption[], today: string) {
     });
 }
 
-export function visitStoreGroups(groups: ReturnType<typeof storesByArea>, today: string) {
+export function visitStoreGroups(groups: ReturnType<typeof storesByArea>, today: string, runDate?: string) {
   const planned = plannedVisits(
     groups.flatMap(group => group.stores),
     today,
+    runDate,
   );
   if (!planned.length) return groups;
   return [

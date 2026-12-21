@@ -90,6 +90,20 @@ function PublishedReport({
   return (
     <section className="studio-panel space-y-3">
       <h3 className="text-base font-semibold">Completed report</h3>
+      {publication?.completed_planned_date && (
+        <p className="flex items-center gap-2 text-sm font-semibold text-[#22613b]">
+          <CheckCircle2 size={18} className="shrink-0" />
+          <span>
+            Planned visit complete ·{" "}
+            <span className="whitespace-nowrap">{visitLabel(publication.completed_planned_date)}</span>
+          </span>
+        </p>
+      )}
+      {publication && bundle.audit.planned_visit_date && !publication.completed_planned_date && (
+        <p className="studio-notice">
+          The booking no longer matches this audit. Check the visit in Route Planning.
+        </p>
+      )}
       <p className="text-[var(--studio-text)]">
         {publication
           ? `Saved to store · ${auditLabel(publication.audit_year, publication.audit_number)}. `

@@ -741,6 +741,13 @@ export function AuditEditor({
               ? " The store tracker will receive the score, report and actions." + (visitFraEnabled() ? " A separate fire risk assessment (FRA) draft will be ready for you to review and sign." : "")
               : " Practice audits stay outside the store tracker."}
           </p>
+          {b.audit.planned_visit_date && doc.purpose === "store" && (
+            <p className="mt-2">
+              {doc.site.visitDate < b.audit.planned_visit_date
+                ? `The later booking for ${visitLabel(b.audit.planned_visit_date)} will stay on the plan.`
+                : `Saving to the store marks the visit planned for ${visitLabel(b.audit.planned_visit_date)} complete.`}
+            </p>
+          )}
         </ConfirmAction>
       )}
       <AuditHeader

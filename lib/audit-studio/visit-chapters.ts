@@ -111,6 +111,7 @@ export const visitChapters = [
     steps: [
       "Tap Finish and check the store and audit type. Use Keep editing if something needs changing.",
       "Complete practice keeps the report in Audit Studio. Complete and publish sends a real visit to the store tracker. If the store update fails, use Retry saving to store.",
+      "Saving a planned visit marks that stop complete. Go back to Audit Studio to see the next store at the top of Drafts. Practice visits and corrections leave the plan unchanged.",
       "Turn pages with the arrows or enter a page number. Enlarge the page to check the details. Use Download PDF to save a copy.",
       "Return to Completed to find the report later. Finished visits are read-only. If a correction is needed, Create linked revision starts a separate draft and preserves the original report.",
     ],

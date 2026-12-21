@@ -12,7 +12,7 @@ import type { AuditRecord, StudioBootstrap } from "../lib/audit-studio/types";
 // create, cancel, upload evidence to, or complete an audit on a live account.
 test.use({ serviceWorkers: "block" });
 
-async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "team") {
+async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "team" | "run") {
   const user = { id: randomUUID(), name: "Sample Auditor" };
   const store = {
     id: randomUUID(),
@@ -62,7 +62,7 @@ async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "
     initial.stores[0] = { ...store, plannedDate: "2099-03-11", assignedToYou: plan !== "team", region: "A2" };
     // A colleague's visit is earlier and must never displace the signed-in auditor's.
     initial.stores[1].plannedDate = "2099-01-05";
-    if (plan === "upcoming") {
+    if (plan === "upcoming" || plan === "run") {
       initial.stores.push({
         ...store,
         id: randomUUID(),
@@ -72,6 +72,15 @@ async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "
         plannedDate: "2099-03-12",
         assignedToYou: true,
       });
+    }
+    if (plan === "run") {
+      doc.purpose = "store";
+      doc.site.visitDate = "2099-03-11";
+      audit.planned_visit_date = doc.site.visitDate;
+      audit.planned_manager_id = user.id;
+      for (const [i, routeSequence] of [[0, 1], [2, 2], [3, 3]]) {
+        Object.assign(initial.stores[i], { plannedDate: doc.site.visitDate, assignedToYou: true, routeSequence });
+      }
     }
     if (plan === "draft") {
       doc.purpose = "store";
@@ -133,10 +142,21 @@ async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "
     if (
       path.endsWith("/complete") &&
       req.method() === "POST" &&
-      audit.document.purpose === "practice" &&
+      (audit.document.purpose === "practice" || plan === "run") &&
       audit.document.signOff.auditorSignature
     ) {
       audit.status = "completed";
+      if (plan === "run") {
+        initial.stores[0] = store;
+        const publication = {
+          audit_year: 2099,
+          audit_number: 1,
+          completed_planned_date: audit.planned_visit_date,
+          published_at: new Date().toISOString(),
+          pdf_path: "test.pdf",
+        };
+        return route.fulfill({ json: { audit, template: TEMPLATE, evidence: [], publication } });
+      }
       return route.fulfill({ json: { audit, template: TEMPLATE, evidence: [] } });
     }
     if (path.endsWith("/report") && audit.status === "completed") {
@@ -435,11 +455,7 @@ test("an evidence photo and caption survive reload until removal is confirmed", 
   await expect.poll(() => audit.document.evidence.length).toBe(0);
 });
 
-test("sign-off supports undo, explicit confirmation, paged PDF and completed read-only review", async ({
-  page,
-}) => {
-  const audit = await setup(page, true);
-  await openDraft(page);
+async function drawSignature(page: Page) {
   const pad = page.getByLabel("Auditor signature drawing area");
   await pad.scrollIntoViewIfNeeded();
   const box = await pad.boundingBox();
@@ -449,6 +465,37 @@ test("sign-off supports undo, explicit confirmation, paged PDF and completed rea
   await page.mouse.down();
   await page.mouse.move(box.x + 75, box.y + 32, { steps: 8 });
   await page.mouse.up();
+}
+
+test("publishing a stop returns to the next store on the auditor's run and keeps the list in order", async ({ page }) => {
+  await setup(page, true, "run");
+  await expect(page.getByRole("button", { name: /Your planned visits \(4\)/ })).toBeVisible();
+  await openDraft(page);
+  await drawSignature(page);
+  await page.getByRole("navigation", { name: "Audit page navigation" }).getByRole("button", { name: "Review" }).click();
+  await button(page, "Finish").click();
+  await button(page, "Complete and publish").click();
+  await button(page, "Back to audit").click();
+  await expect(page.getByText(/Planned visit complete.*11 Mar 2099/)).toBeVisible();
+  await button(page, "Back to Audit Studio").click();
+  await expect(page.getByRole("button", { name: /Drafts 0/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Next on your run.*Glasgow.*Open visit/ })).toBeVisible();
+  await expect(page.getByText("No drafts yet")).toHaveCount(0);
+  await page.getByRole("button", { name: /Your planned visits \(3\)/ }).click();
+  await expect(page.getByRole("region", { name: "Your planned visits" }).getByRole("button"))
+    .toHaveText([/Glasgow/, /Aberdeen/, /Newcastle/]);
+  await expect(page.getByRole("region", { name: "Other planned visits" }).getByRole("button"))
+    .toHaveText([/York/]);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Glasgow.*Open visit/ })).toBeVisible();
+});
+
+test("sign-off supports undo, explicit confirmation, paged PDF and completed read-only review", async ({
+  page,
+}) => {
+  const audit = await setup(page, true);
+  await openDraft(page);
+  await drawSignature(page);
   await button(page, "Clear Auditor signature").click();
   await button(page, "Undo last change to Auditor signature").click();
   await expect(page.getByText("Signed", { exact: true })).toBeVisible();
