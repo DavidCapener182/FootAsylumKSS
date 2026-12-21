@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import {
+  availableForRoute,
+  defaultPlanningYear,
+  planningToday,
+  revisitInYear,
+  validRouteDate,
+} from './route-planning-round'
+
+const today = '2026-12-21'
+const done = {
+  id: 'test',
+  compliance_audit_2_date: '2026-11-10',
+  compliance_audit_2_planned_date: '2026-11-10',
+  compliance_audit_2_overall_pct: 91,
+  compliance_audit_2_pdf_path: 'original.pdf',
+  audit_revisit_follow_up: { status: 'available' as const, originals: [] },
+}
+const failed = { ...done, compliance_audit_2_overall_pct: 72, compliance_audit_2_planned_date: null }
+const booked = { ...done, compliance_audit_2_planned_date: '2027-02-02' }
+
+describe('shared planning rounds', () => {
+  it('opens the next round when all outstanding bookings are for it and respects explicit links', () => {
+    expect(defaultPlanningYear([done, booked, failed], today)).toBe(2027)
+    expect(defaultPlanningYear([booked], today, '2026')).toBe(2026)
+    expect(defaultPlanningYear([booked], today, '2028')).toBe(2027)
+    expect(defaultPlanningYear([booked, { ...done, compliance_audit_2_planned_date: '2026-12-19' }], today)).toBe(
+      2026,
+    )
+    expect(defaultPlanningYear([], today)).toBe(2026)
+    expect(defaultPlanningYear([booked], '2027-01-01')).toBe(2027)
+  })
+  it('offers a completed store with a spent booking, protects unconsumed bookings and keeps incomplete pairs out', () => {
+    expect(availableForRoute(done, 2027, 2026)).toBe(true)
+    expect(availableForRoute(booked, 2027, 2026)).toBe(false)
+    expect(availableForRoute({ ...done, compliance_audit_2_overall_pct: null }, 2027, 2026)).toBe(false)
+    expect(availableForRoute({ ...failed, compliance_audit_2_planned_date: '2026-11-10' }, 2027, 2026)).toBe(false)
+  })
+  it('shows only the selected year’s revisits without resetting scores or hiding a later failure', () => {
+    expect(revisitInYear(failed, 2026)).toBe(true)
+    expect(revisitInYear(failed, 2027)).toBe(false)
+    expect(
+      revisitInYear(
+        { ...failed, compliance_audit_3_date: '2027-02-01', compliance_audit_3_overall_pct: 75 },
+        2027,
+      ),
+    ).toBe(true)
+    expect(availableForRoute(failed, 2027, 2026)).toBe(true)
+  })
+  it('validates UK dates including the first day of a new round', () => {
+    expect(planningToday(new Date('2026-06-01T23:30:00Z'))).toBe('2026-06-02')
+    expect(validRouteDate('2027-01-01', 2027, today)).toBe(true)
+    expect(validRouteDate('2027-02-29', 2027, today)).toBe(false)
+    expect(validRouteDate('2026-12-22', 2027, today)).toBe(false)
+    expect(validRouteDate('2026-12-19', 2026, today)).toBe(false)
+  })
+})

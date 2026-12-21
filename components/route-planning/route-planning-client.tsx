@@ -4,6 +4,7 @@ import type { RevisitAuditStore } from '@/lib/audit/revisit-follow-up'
 import { WorkspaceMetrics } from '@/components/product/workspace-metrics'
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -33,6 +34,7 @@ import {
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import {
+  bookRoute,
   completeRoute,
   deleteAllRouteOperationalItems,
   deleteAllRouteVisitTimes,
@@ -49,7 +51,8 @@ import { getRouteStoreArea, getRouteAreaLabel } from '@/lib/route-reporting-area
 import { cn, getDisplayStoreCode } from '@/lib/utils'
 import { canCreateRoute as isRouteCreationReady, getRouteCreationBlocker } from '@/lib/route-creation-eligibility'
 import { auditPairLabel } from '@/lib/audit/cycles'
-import { canPlanAuditInYear, hasOutstandingBooking, requiresAuditRevisit } from '@/lib/route-planning-store-eligibility'
+import { hasOutstandingBooking } from '@/lib/route-planning-store-eligibility'
+import { availableForRoute, revisitInYear, validRouteDate } from '@/lib/route-planning-round'
 
 // Dynamically import the map component to avoid SSR issues
 const MapComponent = dynamic(() => import('./map-component'), { ssr: false })
@@ -95,6 +98,8 @@ interface Profile {
 }
 
 interface RoutePlanningClientProps {
+  year: number
+  today: string
   initialData: {
     stores: Store[]
     profiles: Profile[]
@@ -152,8 +157,10 @@ function getRouteManagerDisplayName(fullName: string | null): string {
   return routeManagerDisplayNames[name?.toLowerCase() || ''] || name || 'Unknown'
 }
 
-export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
+export function RoutePlanningClient({ initialData, year, today }: RoutePlanningClientProps) {
   const router = useRouter()
+  const currentYear = Number(today.slice(0, 4))
+  const firstDate = year === currentYear ? today : `${year}-01-01`
   const [stores, setStores] = useState(initialData.stores)
   const [profiles] = useState(initialData.profiles)
   
@@ -175,7 +182,8 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
   
   // Route creation state
   const [routeManager, setRouteManager] = useState<string>('')
-  const [routeDate, setRouteDate] = useState<string>(getTodayDateInputValue)
+  const [routeDate, setRouteDate] = useState(year === currentYear ? today : '')
+  const checkedDate = validRouteDate(routeDate, year, today) ? routeDate : ''
   const [routeArea, setRouteArea] = useState<string | null>(null)
   const [routeSelectedStores, setRouteSelectedStores] = useState<Set<string>>(new Set())
   const [routeStopLimit, setRouteStopLimit] = useState<number>(3)
@@ -207,12 +215,6 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
     const trimmed = Array.from(routeSelectedStores).slice(0, routeStopLimit)
     setRouteSelectedStores(new Set(trimmed))
   }, [routeStopLimit, routeSelectedStores])
-
-  useEffect(() => {
-    const year = Number(new URLSearchParams(window.location.search).get('year'))
-    const currentYear = new Date().getFullYear()
-    if (year === currentYear + 1) setRouteDate(`${year}-01-01`)
-  }, [])
 
   // Get selected manager's home location
   const managerHome = useMemo(() => {
@@ -246,8 +248,8 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
 
   // Existing bookings remain in Planned Routes, including overdue visits.
   const storesAvailableForPlanning = useMemo<Store[]>(() => {
-    return stores.filter(s => !hasOutstandingBooking(s) && canPlanAuditInYear(s, Number(routeDate.slice(0, 4))))
-  }, [stores, routeDate])
+    return stores.filter(store => availableForRoute(store, year, currentYear))
+  }, [stores, year, currentYear])
 
   useEffect(() => {
     const available = new Set(storesAvailableForPlanning.map(store => store.id))
@@ -309,7 +311,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
 
   // Get stores with planned dates, grouped by manager + planned date.
   const plannedRoutes = useMemo(() => {
-    const storesWithPlannedDates = stores.filter(s => hasOutstandingBooking(s))
+    const storesWithPlannedDates = stores.filter(s => s.compliance_audit_2_planned_date?.startsWith(`${year}-`) && hasOutstandingBooking(s))
     
     // Group by planned date + manager to support mixed-area routes in one plan.
     const grouped = storesWithPlannedDates.reduce((acc, store) => {
@@ -370,7 +372,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
       const dateB = b.plannedDate || ''
       return dateA.localeCompare(dateB)
     })
-  }, [stores, routeStoreOrder])
+  }, [stores, routeStoreOrder, year])
 
   const overdueRoutes = useMemo(
     () => plannedRoutes.filter((group) => isPlannedRoutePast(group.plannedDate)),
@@ -661,6 +663,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
   }
 
   const handleRouteStoreToggle = (storeId: string) => {
+    if (isCreatingRoute) return
     const newSelected = new Set(routeSelectedStores)
     if (newSelected.has(storeId)) {
       newSelected.delete(storeId)
@@ -802,7 +805,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
   const handleCreateRoute = async () => {
     const routeCreationBlocker = getRouteCreationBlocker({
       routeManager,
-      routeDate,
+      routeDate: checkedDate,
       selectedStopCount: routeSelectedStores.size,
       stopLimit: routeStopLimit,
       isCreatingRoute,
@@ -812,51 +815,22 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
       return
     }
 
-        setIsCreatingRoute(true)
-        try {
-          // Update all selected stores with the manager and date
-          const storeIdsArray = Array.from(routeSelectedStores)
-          await Promise.all(
-            storeIdsArray.map(async (storeId) => {
-              // First update the manager assignment
-              const { updateComplianceAudit2Tracking } = await import('@/app/actions/stores')
-              const result = await updateComplianceAudit2Tracking(storeId, routeManager, routeDate)
-              if (result.error) throw new Error(result.error)
-            })
-          )
-          
-          // Set route sequence for all stores in the route (maintains the order they were selected)
-          const routeKey = getPlannedRouteGroupKey(routeDate, routeManager || null)
-          const { updateRouteSequence } = await import('@/app/actions/route-planning')
-          await updateRouteSequence(storeIdsArray, routeKey)
-      
-      // Optimistically update the stores state to show the new route immediately
-      const updatedStores = stores.map(store => {
-        if (routeSelectedStores.has(store.id)) {
-          return {
-            ...store,
-            compliance_audit_2_planned_date: routeDate,
-            compliance_audit_2_assigned_manager_user_id: routeManager,
-            assigned_manager: profiles.find(p => p.id === routeManager) || null
-          }
-        }
-        return store
-      })
-      setStores(updatedStores)
-      
-      // Reset form
-      setRouteManager('')
-      setRouteDate('')
-      setRouteArea(null)
-      setRouteSelectedStores(new Set())
-      setOptimizationSummary(null)
-      setRouteValidationHint(null)
-      
-      // Refresh the page data in the background to ensure consistency
+    setIsCreatingRoute(true)
+    try {
+      const result = await bookRoute([...routeSelectedStores], routeManager, checkedDate)
+      if (result.error) {
+        setRouteValidationHint(result.error)
+      } else {
+        setRouteSelectedStores(new Set())
+        setRouteManager('')
+        setRouteDate('')
+        setOptimizationSummary(null)
+        setRouteValidationHint(null)
+      }
       router.refresh()
-    } catch (error) {
-      console.error('Error creating route:', error)
-      alert('Error creating route. Please try again.')
+    } catch {
+      setRouteValidationHint('Couldn’t confirm the booking. Check Planned Routes before trying again.')
+      router.refresh()
     } finally {
       setIsCreatingRoute(false)
     }
@@ -1046,14 +1020,14 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
   const canOptimizeRoute = Boolean(routeManager) && storesInRouteAreaWithLocations.length >= 2 && !isOptimizing
   const routeCreationBlocker = getRouteCreationBlocker({
     routeManager,
-    routeDate,
+    routeDate: checkedDate,
     selectedStopCount: routeSelectedStores.size,
     stopLimit: routeStopLimit,
     isCreatingRoute,
   })
   const canCreateRoute = isRouteCreationReady({
     routeManager,
-    routeDate,
+    routeDate: checkedDate,
     selectedStopCount: routeSelectedStores.size,
     stopLimit: routeStopLimit,
     isCreatingRoute,
@@ -1066,18 +1040,27 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
           <div className="mb-3 flex flex-col items-start justify-between gap-3 sm:mb-5 md:flex-row md:items-center">
             <div>
               <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-lime-700 md:text-xs">
-                <Navigation size={14} /> Route Optimization
+                <Navigation size={14} /> {auditPairLabel(year)}
               </div>
               <h1 className="workspace-title mb-1 text-xl font-bold tracking-tight text-slate-950 sm:text-3xl">Route Planning</h1>
               <p className="hidden max-w-2xl text-sm leading-6 text-slate-500 sm:block">
-                Build daily compliance routes, optimize store selection, and track planned rounds by area and manager.
+                Choose a date and stores to plan a visit. Stores already booked are listed under Planned Routes.
               </p>
             </div>
 
+            <nav aria-label="Planning year" className="flex w-full shrink-0 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 md:w-auto">
+              {[currentYear, currentYear+1].map(option => (
+                <Link key={option} href={`/route-planning?year=${option}`} scroll={false}
+                  aria-current={year === option ? 'page' : undefined}
+                  className={cn('inline-flex min-h-11 flex-1 items-center justify-center rounded-lg px-6 font-bold', year === option ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-white')}>
+                  {option}
+                </Link>
+              ))}
+            </nav>
           </div>
 
           <WorkspaceMetrics label="Route overview" items={[
-            { label: 'Available stores', value: availableStoreCount, detail: 'Unplanned stores eligible for audit routing' },
+            { label: 'Available stores', value: availableStoreCount, detail: `Ready to book in ${year}` },
             { label: 'Planned routes', value: plannedRouteCount, detail: 'Date and manager route groups' },
             { label: 'Planned stores', value: plannedStoreCount },
             { label: 'Managers', value: managerCount },
@@ -1085,17 +1068,17 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:gap-6 lg:grid-cols-12 lg:gap-8">
-        <div className="space-y-3 sm:space-y-6 lg:col-span-7">
+      <div className="grid grid-cols-1 gap-3 sm:gap-6 xl:grid-cols-12 xl:gap-6">
+        <div className="min-w-0 space-y-3 sm:space-y-6 xl:col-span-7">
           <Card className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:rounded-2xl">
             <CardHeader className="border-b border-slate-100 p-3 sm:p-4 md:p-6">
           <CardTitle className="text-lg flex items-center gap-2 text-slate-800">
             <Plus className="h-5 w-5" />
-            Create New Route
+            Plan a visit in {year}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 p-3 sm:space-y-4 sm:p-4 md:space-y-6 md:p-6">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(155px,1fr))] md:gap-4">
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
                 <Home className="h-4 w-4" />
@@ -1108,7 +1091,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                   setRouteValidationHint(null)
                 }}
               >
-                <SelectTrigger className="rounded-xl border-slate-200 bg-slate-50 font-medium text-slate-700">
+                <SelectTrigger aria-label="Manager" className="min-h-11 rounded-xl border-slate-200 bg-slate-50 font-medium text-slate-700">
                   <SelectValue placeholder="Select manager..." />
                 </SelectTrigger>
                 <SelectContent className="z-[9999]">
@@ -1132,13 +1115,14 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
               </label>
               <Input
                 type="date"
+                aria-label="Route date"
                 value={routeDate}
-                onChange={(e) => setRouteDate(e.target.value)}
-                min={new Date().toISOString().split('T')[0]}
-                max={`${new Date().getFullYear() + 1}-12-31`}
-                className="rounded-xl border-slate-200 bg-slate-50 font-bold text-blue-600"
+                onChange={e => { setRouteDate(e.target.value); setRouteValidationHint(null) }}
+                min={firstDate}
+                max={`${year}-12-31`}
+                className="min-h-11 w-full min-w-0 rounded-xl border-slate-200 bg-slate-50 font-bold text-blue-700"
               />
-              <p className="text-xs text-slate-600">{auditPairLabel(Number(routeDate.slice(0, 4)) || new Date().getFullYear())}. Choose a date next year to book stores with their second audit complete.</p>
+              {routeDate && !checkedDate && <p role="alert" className="text-sm text-red-700">Choose a date in {year} that hasn’t passed.</p>}
             </div>
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -1146,7 +1130,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                 Area
               </label>
               <Select value={routeArea || 'all'} onValueChange={(value) => handleRouteAreaSelect(value === 'all' ? null : value)}>
-                <SelectTrigger className="rounded-xl border-slate-200 bg-slate-50 font-medium text-slate-700">
+                <SelectTrigger aria-label="Area" className="min-h-11 rounded-xl border-slate-200 bg-slate-50 font-medium text-slate-700">
                   <SelectValue placeholder="Select area..." />
                 </SelectTrigger>
                 <SelectContent className="z-[9999]">
@@ -1161,117 +1145,11 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
             </div>
           </div>
 
-          <div className="hidden rounded-xl border border-blue-100 bg-blue-50/50 p-5 md:block">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
-                <Settings2 className="h-4 w-4 text-blue-500" />
-                Optimizer Constraints
-              </p>
-              <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-600">
-                used for smart suggestions
-              </span>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">Stop limit</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={6}
-                  value={routeStopLimit}
-                  onChange={(e) => {
-                    const next = Number(e.target.value) || 1
-                    setRouteStopLimit(Math.max(1, Math.min(6, next)))
-                    setOptimizationSummary(null)
-                  }}
-                  className="rounded-lg border-slate-200 bg-white"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">Max drive mins</label>
-                <Input
-                  type="number"
-                  min={0}
-                  placeholder="Optional"
-                  value={maxDriveMinutes}
-                  onChange={(e) => {
-                    setMaxDriveMinutes(e.target.value)
-                    setOptimizationSummary(null)
-                  }}
-                  className="rounded-lg border-slate-200 bg-white"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">Max route hours</label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={0.5}
-                  placeholder="Optional"
-                  value={maxRouteHours}
-                  onChange={(e) => {
-                    setMaxRouteHours(e.target.value)
-                    setOptimizationSummary(null)
-                  }}
-                  className="rounded-lg border-slate-200 bg-white"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">Priority</label>
-                <Select
-                  value={optimizerPriority}
-                  onValueChange={(value) => {
-                    setOptimizerPriority(value as 'balanced' | 'min_drive' | 'tight_cluster')
-                    setOptimizationSummary(null)
-                  }}
-                >
-                  <SelectTrigger className="rounded-lg border-slate-200 bg-white">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="z-[9999]">
-                    <SelectItem value="balanced">Balanced</SelectItem>
-                    <SelectItem value="min_drive">Min Drive Time</SelectItem>
-                    <SelectItem value="tight_cluster">Tight Clusters</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  checked={requireHomeStart}
-                  onChange={(e) => {
-                    setRequireHomeStart(e.target.checked)
-                    setOptimizationSummary(null)
-                  }}
-                />
-                Start from manager home
-              </label>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  checked={requireHomeEnd}
-                  onChange={(e) => {
-                    setRequireHomeEnd(e.target.checked)
-                    setOptimizationSummary(null)
-                  }}
-                />
-                Return to manager home
-              </label>
-            </div>
-            {optimizationSummary && (
-              <p className="mt-2 text-xs font-medium text-blue-700">{optimizationSummary}</p>
-            )}
-          </div>
-
-          <details className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80 md:hidden">
+          <details className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5">
               <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                 <Settings2 className="h-4 w-4 text-blue-500" />
-                Optimizer Constraints
+                Route options
               </span>
               <span className="text-[11px] font-semibold text-slate-500">
                 {optimizationSummary ? 'Configured' : 'Optional'}
@@ -1377,13 +1255,17 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
             </div>
           </details>
 
-          {/* Store Selection for Route */}
+          {!storesInRouteArea.length && (
+            <p role="status" className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
+              No stores are available here for {year}.{routeArea && ' Try All Areas.'}
+            </p>
+          )}
           {storesInRouteArea.length > 0 && (
             <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 sm:space-y-4 sm:p-4">
-              <div className="mb-3 flex flex-col gap-3 border-b border-slate-100 pb-2 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-3 border-b border-slate-100 pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800">
-                    Stores in {getReportingAreaDisplayName(routeArea, 'All Areas')} ({storesInRouteArea.length} stores)
+                    Available stores · {getReportingAreaDisplayName(routeArea, 'All Areas')} ({storesInRouteArea.length})
                   </h3>
                   {storesInRouteAreaMissingCoordsCount > 0 && (
                     <p className="mt-1 flex items-center gap-1 text-xs font-medium text-red-500">
@@ -1392,14 +1274,14 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                     </p>
                   )}
                 </div>
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                <div className="flex w-full flex-wrap items-center gap-2">
                   {storesInRouteAreaWithLocations.length >= 2 && (
                     <Button
                       variant="default"
                       size="sm"
                       onClick={handleOptimizeRoute}
                       disabled={!canOptimizeRoute}
-                      className="min-h-[44px] w-full rounded-2xl bg-blue-600 text-white shadow-sm shadow-blue-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:rounded-md"
+                      className="min-h-11 flex-1 rounded-lg bg-blue-700 text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                       title={routeManager ? `Suggest an optimal ${Math.min(routeStopLimit, storesInRouteAreaWithLocations.length)}-stop route` : 'Select a manager first'}
                     >
                       {isOptimizing ? (
@@ -1410,14 +1292,14 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                       ) : (
                         <>
                           <Sparkles className="h-4 w-4 mr-2" />
-                          Suggest Optimal {Math.min(routeStopLimit, storesInRouteAreaWithLocations.length)} Stores
+                          Suggest {Math.min(routeStopLimit, storesInRouteAreaWithLocations.length)} stops
                         </>
                       )}
                     </Button>
                   )}
                   {!routeManager && storesInRouteAreaWithLocations.length >= 2 ? (
                     <p className="text-xs font-medium text-rose-600 sm:max-w-[220px]">
-                      Select a manager to enable route suggestions.
+                      Choose a manager for route suggestions.
                     </p>
                   ) : null}
                   <Button
@@ -1436,11 +1318,11 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                       setOptimizationSummary(null)
                       setRouteValidationHint(null)
                     }}
-                    className="min-h-[44px] w-full rounded-2xl border-slate-200 bg-white hover:bg-slate-50 sm:w-auto sm:rounded-md"
+                    className="min-h-11 flex-1 rounded-lg border-slate-200 bg-white hover:bg-slate-50"
                   >
                     {routeSelectedStores.size >= routeStopLimit || (routeSelectedStores.size > 0 && routeSelectedStores.size === Math.min(routeStopLimit, storesInRouteArea.length))
                       ? 'Deselect All'
-                      : `Select All (Max ${routeStopLimit})`}
+                      : `Select first ${Math.min(routeStopLimit, storesInRouteArea.length)}`}
                   </Button>
                 </div>
               </div>
@@ -1454,14 +1336,17 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                         Number.isFinite(Number(store.latitude)) &&
                         Number.isFinite(Number(store.longitude))
                       return (
-                        <div
+                        <button
                           key={store.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          disabled={isDisabled || isCreatingRoute}
                           data-store-id={store.id}
                           onClick={() => {
                             if (isDisabled) return
                             handleRouteStoreToggle(store.id)
                           }}
-                          className={`flex items-start gap-2.5 rounded-xl border p-2.5 transition-all sm:gap-3 sm:p-3 ${
+                          className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all sm:gap-3 sm:p-3 ${
                             isDisabled
                               ? 'cursor-not-allowed border-slate-100 bg-slate-50 opacity-50'
                               : isSelected
@@ -1469,39 +1354,34 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                               : 'cursor-pointer border-slate-100 bg-white hover:border-blue-100 hover:bg-slate-50'
                           }`}
                         >
-                      <div className={`flex-shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center ${
+                      <span className={`flex-shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center ${
                         isSelected ? 'bg-blue-500 border-blue-500' : 'border-slate-300'
                       }`}>
                         {isSelected && <CheckCircle2 className="h-4 w-4 text-white" />}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-bold text-slate-900 flex items-center gap-2">
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="font-bold text-slate-900 flex items-center flex-wrap gap-2">
                           {store.store_name}
-                          {requiresAuditRevisit(store) && (
+                          {revisitInYear(store, year) && (
                             <span className="rounded border border-red-100 bg-red-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-600">
                               Revisit
                             </span>
                           )}
-                        </div>
+                        </span>
                         {(getDisplayStoreCode(store.store_code) || store.reporting_area) && (
-                          <div className="mt-0.5 text-xs font-medium text-slate-500">
+                          <span className="mt-0.5 block text-xs font-medium text-slate-500">
                             {getDisplayStoreCode(store.store_code) || ''}
                             {store.reporting_area ? `${getDisplayStoreCode(store.store_code) ? ' • ' : ''}${getReportingAreaDisplayName(store.reporting_area)}` : ''}
-                          </div>
+                          </span>
                         )}
                         {!hasCoords && (
-                          <div className="mt-1 inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          <span className="mt-1 inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                             <MapPin className="h-3 w-3" />
-                            No Loc
-                          </div>
+                            No map location
+                          </span>
                         )}
-                      </div>
-                      {store.compliance_audit_2_planned_date && (
-                        <div className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
-                          Already planned
-                        </div>
-                      )}
-                    </div>
+                      </span>
+                    </button>
                   )
                 })}
               </div>
@@ -1526,14 +1406,14 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                   </ol>
                 ) : null}
                 {routeValidationHint && routeManager ? (
-                  <p className="mb-2 text-xs font-medium text-rose-600">{routeValidationHint}</p>
+                  <p role="alert" className="mb-2 text-sm font-medium text-rose-700">{routeValidationHint}</p>
                 ) : null}
                     <Button
                       onClick={handleCreateRoute}
                       disabled={!canCreateRoute}
-                      className="w-full rounded-xl bg-emerald-500 text-sm font-bold text-white shadow-lg shadow-emerald-200 hover:bg-emerald-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
+                      className="min-h-11 w-full rounded-xl bg-emerald-700 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
                     >
-                      {isCreatingRoute ? 'Creating Route...' : `Create Route with ${routeSelectedStores.size} Store${routeSelectedStores.size > 1 ? 's' : ''}`}
+                      {isCreatingRoute ? 'Saving route…' : routeSelectedStores.size ? `Create route with ${routeSelectedStores.size} ${routeSelectedStores.size === 1 ? 'store' : 'stores'}` : 'Create route'}
                     </Button>
               </div>
             </div>
@@ -1542,7 +1422,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
       </Card>
     </div>
 
-      <div className="space-y-3 sm:space-y-6 lg:col-span-5">
+      <div className="min-w-0 space-y-3 sm:space-y-6 xl:col-span-5">
       {/* Map */}
       <details
         className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:rounded-2xl md:hidden"
@@ -1656,7 +1536,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
             </div>
           ) : (
             <>
-              <div className="space-y-2.5 xl:hidden">
+              <div className="space-y-2.5 min-[1850px]:hidden">
                 {plannedRoutes.map((group) => {
                   const groupKey =
                     (group as any)._groupKey ||
@@ -1875,7 +1755,7 @@ export function RoutePlanningClient({ initialData }: RoutePlanningClientProps) {
                 })}
               </div>
 
-              <div className="hidden max-w-full rounded-md border border-slate-200 bg-white xl:block">
+              <div className="hidden max-w-full rounded-md border border-slate-200 bg-white min-[1850px]:block">
               <div className="max-h-[460px] overflow-auto">
                 <Table>
                   <TableHeader className="sticky top-0 bg-white z-10 border-b border-slate-200">

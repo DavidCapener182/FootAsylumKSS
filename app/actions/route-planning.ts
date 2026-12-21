@@ -2,6 +2,78 @@
 
 import { revalidatePath } from 'next/cache'
 import { requirePermission } from '@/lib/permissions'
+import { z } from 'zod'
+import { getRoutePlanningData } from '@/features/routes/query-service'
+import { availableForRoute, planningToday, validRouteDate } from '@/lib/route-planning-round'
+import { hasOutstandingBooking } from '@/lib/route-planning-store-eligibility'
+
+// Recheck the entire route, then make every write conditional on the booking
+// we just read. Two open planners must never replace each other's dates.
+export async function bookRoute(storeIds: string[], managerId: string, date: string) {
+  const { supabase } = await requirePermission('manageRoutePlanning')
+  const today = planningToday()
+  const current = Number(today.slice(0, 4))
+  const input = z
+    .object({
+      storeIds: z.array(z.string().uuid()).min(1).max(6),
+      managerId: z.string().uuid(),
+      date: z.string(),
+    })
+    .safeParse({ storeIds, managerId, date })
+  if (!input.success || new Set(storeIds).size !== storeIds.length)
+    return { error: 'Choose a manager and up to six different stores.' }
+  const year = Number(date.slice(0, 4))
+  if (year > current + 1 || !validRouteDate(date, year, today)) return { error: 'Choose a valid route date.' }
+  const { stores, profiles } = await getRoutePlanningData()
+  if (!profiles.some((p) => p.id === managerId)) return { error: 'Choose a current manager.' }
+  const stops = []
+  for (const id of storeIds) {
+    const store = stores.find((s) => s.id === id)
+    if (!store || !availableForRoute(store, year, current)) {
+      return {
+        error: `${store?.store_name || 'A store'} is no longer available. Check Planned Routes before trying again.`,
+      }
+    }
+    stops.push(store)
+  }
+  const existing = stores.filter(
+    (s) =>
+      s.compliance_audit_2_planned_date === date &&
+      s.compliance_audit_2_assigned_manager_user_id === managerId &&
+      hasOutstandingBooking(s),
+  )
+  const offset = Math.max(existing.length, ...existing.map((s) => s.route_sequence ?? 0))
+  const results = await Promise.all(
+    stops.map(async (store, index) => {
+      const query = supabase
+        .from('fa_stores')
+        .update({
+          compliance_audit_2_planned_date: date,
+          compliance_audit_2_assigned_manager_user_id: managerId,
+          route_sequence: offset + index + 1,
+        })
+        .eq('id', store.id)
+      const oldDate = store.compliance_audit_2_planned_date
+      const guarded =
+        oldDate === null
+          ? query.is('compliance_audit_2_planned_date', null)
+          : query.eq('compliance_audit_2_planned_date', oldDate)
+      const { data, error } = await guarded.select('id').maybeSingle()
+      return !error && data?.id === store.id ? null : store.store_name
+    }),
+  )
+  revalidatePath('/route-planning')
+  revalidatePath('/dashboard')
+  revalidatePath('/calendar')
+  revalidatePath('/audit-studio')
+  const failed = results.filter(Boolean)
+  if (failed.length) {
+    return {
+      error: `Booked ${results.length - failed.length} of ${results.length} stops. Check Planned Routes before retrying ${failed.join(', ')}.`,
+    }
+  }
+  return { success: true }
+}
 
 export async function updateStoreLocation(
   storeId: string,

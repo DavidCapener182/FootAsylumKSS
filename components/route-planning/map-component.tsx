@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { getReportingAreaDisplayName } from '@/lib/areas'
 import { getRouteStoreArea } from '@/lib/route-reporting-areas'
-import { formatAppDate, getDisplayStoreCode } from '@/lib/utils'
+import { getDisplayStoreCode } from '@/lib/utils'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -23,7 +23,6 @@ interface Store {
   latitude: number
   longitude: number
   reporting_area: string | null
-  compliance_audit_2_planned_date: string | null
 }
 
 interface ManagerHome {
@@ -97,34 +96,24 @@ function MapBounds({ stores, managerHome }: { stores: Store[], managerHome: Mana
       bounds.extend([managerHome.latitude, managerHome.longitude])
     }
 
-    if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [50, 50] })
+    if (!bounds.isValid()) return
+    // A collapsed phone panel has zero width. Fit again when it opens.
+    const container = map.getContainer()
+    const fit = () => {
+      if (!container.clientWidth || !container.clientHeight) return
+      map.invalidateSize({ pan: false })
+      map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15, animate: false })
     }
+    const observer = new ResizeObserver(fit)
+    observer.observe(container)
+    fit()
+    return () => observer.disconnect()
   }, [stores, managerHome, map])
 
   return null
 }
 
 export default function MapComponent({ stores, managerHome, selectedStores, onStoreSelect, filteredArea }: MapComponentProps) {
-  const mapRef = useRef<L.Map | null>(null)
-  const mapKey = useMemo(() => {
-    const homeKey = managerHome ? `${managerHome.latitude},${managerHome.longitude}` : 'no-home'
-    return `${filteredArea || 'all'}|${stores.length}|${homeKey}`
-  }, [filteredArea, stores.length, managerHome])
-
-  useEffect(() => {
-    return () => {
-      if (!mapRef.current) return
-      try {
-        mapRef.current.remove()
-      } catch {
-        // Ignore cleanup race conditions during fast refresh.
-      } finally {
-        mapRef.current = null
-      }
-    }
-  }, [])
-
   // Default center (UK)
   const defaultCenter: [number, number] = [54.5, -2.0]
   const defaultZoom = 6
@@ -185,11 +174,9 @@ export default function MapComponent({ stores, managerHome, selectedStores, onSt
 
   return (
     <MapContainer
-      key={mapKey}
       center={defaultCenter}
       zoom={defaultZoom}
       style={{ height: '100%', width: '100%' }}
-      ref={mapRef}
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -213,7 +200,6 @@ export default function MapComponent({ stores, managerHome, selectedStores, onSt
 
       {/* Store Markers */}
       {visibleStores.map((store) => {
-        const hasPlannedDate = store.compliance_audit_2_planned_date !== null
         const isSelected = selectedStores.has(store.id)
         // Use selected icon if store is selected
         const icon = getAreaIcon(getRouteStoreArea(store), isSelected)
@@ -238,11 +224,6 @@ export default function MapComponent({ stores, managerHome, selectedStores, onSt
               {isSelected && (
                 <div className="text-sm text-blue-600 font-medium mt-1">
                   ✓ Selected for route
-                </div>
-              )}
-              {hasPlannedDate && (
-                <div className="text-sm text-green-600 mt-1">
-                  ✓ Planned: {formatAppDate(store.compliance_audit_2_planned_date)}
                 </div>
               )}
               <div className="text-xs text-slate-500 mt-1">Click to {isSelected ? 'deselect' : 'select'}</div>
