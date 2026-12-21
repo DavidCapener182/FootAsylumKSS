@@ -289,7 +289,7 @@ export default async function GdprPage() {
       </section>
 
       <section className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white md:block">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" role="region" aria-label="Data protection register" tabIndex={0}>
           <table className="min-w-[1380px] w-full text-left text-sm">
             <thead className="sticky top-0 z-20 bg-slate-50 shadow-sm">
               <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">

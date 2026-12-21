@@ -15,7 +15,7 @@ export default async function ClientStoresPage() {
     countByStore.set(row.storeId, counts)
   }
 
-  return <main className="min-h-full bg-[#f5f7f8] px-4 py-8 sm:px-8"><div className="mx-auto max-w-6xl">
+  return <div className="min-h-full bg-[#f5f7f8] px-4 py-8 sm:px-8"><div className="mx-auto max-w-6xl">
     <p className="text-xs font-bold uppercase tracking-widest text-indigo-700">Footasylum</p>
     <h1 className="mt-2 text-3xl font-bold text-slate-950">Store Directory</h1>
     <p className="mt-2 text-sm text-slate-600">Your stores and their saved assessments.</p>
@@ -31,5 +31,5 @@ export default async function ClientStoresPage() {
         </div>
       </section>
     })}</div>
-  </div></main>
+  </div></div>
 }

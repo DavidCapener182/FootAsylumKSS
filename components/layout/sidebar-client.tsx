@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { documentHref, matchesNavigationPath, navigationPath } from './navigation-path'
 import { User, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { UserRole, UserProfile } from '@/lib/auth'
@@ -38,6 +39,9 @@ interface SidebarClientProps {
 
 export function SidebarClient({ userRole, userProfile }: SidebarClientProps) {
   const pathname = usePathname() || '/'
+  const searchParams = useSearchParams()
+  const currentPath = navigationPath(pathname, searchParams?.get('kind'))
+  const store = pathname === '/client-documents' ? searchParams?.get('store') : null
   const { isOpen, setIsOpen } = useSidebar()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const isCmpSection = isCmpSectionPath(pathname)
@@ -95,7 +99,7 @@ export function SidebarClient({ userRole, userProfile }: SidebarClientProps) {
           })).filter((group) => group.items.length > 0)).map((group) => (
             <div key={group.section || 'kss-plan'}>
               {group.section ? (
-                <p className="px-4 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500 md:px-3 md:pt-0 md:text-white/40">
+                <p className="px-4 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500 md:px-3 md:pt-0 md:text-white/65">
                   {group.section}
                 </p>
               ) : null}
@@ -105,7 +109,7 @@ export function SidebarClient({ userRole, userProfile }: SidebarClientProps) {
             const isActive = !item.action && (
               isKssPlanSection
                 ? (isEmpSection ? isEmpNavItemActive(pathname, item.href) : isCmpNavItemActive(pathname, item.href))
-                : pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))
+                : matchesNavigationPath(currentPath, item.href)
             )
 
             if (item.action === 'feedback') {
@@ -125,7 +129,7 @@ export function SidebarClient({ userRole, userProfile }: SidebarClientProps) {
             return (
               <li key={item.href} className="border-t border-slate-100 first:border-t-0 md:border-t-0">
                 <Link
-                  href={item.href}
+                  href={documentHref(item.href, store)}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => setIsOpen(false)}
                   className={cn(
@@ -158,7 +162,7 @@ export function SidebarClient({ userRole, userProfile }: SidebarClientProps) {
             {userRole === 'readonly' ? (
               <p className="mt-0.5 text-xs font-semibold text-amber-700 md:text-amber-200">View only</p>
             ) : userRole ? (
-              <p className="mt-0.5 text-xs capitalize text-slate-500 md:text-white/50">{userRole.replace(/_/g, ' ')}</p>
+              <p className="mt-0.5 text-xs capitalize text-slate-500 md:text-white/70">{userRole.replace(/_/g, ' ')}</p>
             ) : null}
           </div>
         </div>

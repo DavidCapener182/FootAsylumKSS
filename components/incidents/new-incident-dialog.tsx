@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { toLocalDateTimeInput } from '@/lib/incidents/local-time'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@/components/ui/button'
@@ -50,10 +51,16 @@ export function NewIncidentDialog({ open, onOpenChange }: NewIncidentDialogProps
       severity: 'medium',
       summary: '',
       description: '',
-      occurred_at: new Date().toISOString().slice(0, 16),
+      occurred_at: '',
       riddor_reportable: '',
     },
   })
+
+  useEffect(() => {
+    if (open && !form.getFieldState('occurred_at').isDirty) {
+      form.setValue('occurred_at', toLocalDateTimeInput(new Date()))
+    }
+  }, [form, open])
 
   const onSubmit = async (values: IncidentFormValues) => {
     setIsSubmitting(true)

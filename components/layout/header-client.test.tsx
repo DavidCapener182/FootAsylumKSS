@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DAVID_CAPENER_USER_ID } from '@/lib/user-view-access'
 
 vi.stubGlobal('React', React)
-vi.mock('next/navigation', () => ({ usePathname: () => '/client-documents' }))
+vi.mock('next/navigation', () => ({ usePathname: () => '/client-documents', useSearchParams: () => new URLSearchParams('kind=fra') }))
 vi.mock('./sidebar-provider', () => ({ useSidebar: () => ({ isOpen: false, setIsOpen: vi.fn() }) }))
 vi.mock('./store-search', () => ({ StoreSearch: () => null }))
 vi.mock('./command-palette', () => ({ CommandPalette: () => null }))

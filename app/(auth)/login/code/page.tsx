@@ -73,7 +73,7 @@ function CodeContent() {
     <AuthShell logoSize="compact" desktopLogoPosition="corner">
       <main className="w-full rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
         <h1 className="text-2xl font-bold text-slate-900">{verified ? 'Set your password' : mode === 'invite' ? 'Accept your invitation' : 'Reset your password'}</h1>
-        <p className="mt-2 text-sm text-slate-600">{verified ? 'Choose a password for your Footasylum account.' : 'Enter the code provided by your KSS administrator.'}</p>
+        <p className="mt-2 text-sm text-slate-600">{verified ? 'Choose a password for your Footasylum account.' : mode === 'recovery' ? 'Enter the reset code from your email.' : 'Enter the code provided by your KSS administrator.'}</p>
         {!verified ? (
           <form onSubmit={verifyCode} className="mt-6 space-y-4">
             <div className="space-y-2"><Label htmlFor="code-email">Work email</Label><Input id="code-email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></div>

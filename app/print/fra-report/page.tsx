@@ -128,7 +128,7 @@ export default function FRAPrintReportPage({
 
   const fetchData = async () => {
     if (!instanceId) {
-      setError('Missing audit instance ID')
+      setError('Choose a fire risk assessment from the review list to open its report.')
       setLoading(false)
       return
     }
@@ -304,7 +304,7 @@ export default function FRAPrintReportPage({
     }
   }
   const handleClosePreview = () => {
-    if (instanceId) router.push(`/audit-lab/view-fra-report?instanceId=${instanceId}`)
+    router.push(instanceId && !error ? `/audit-lab/view-fra-report?instanceId=${encodeURIComponent(instanceId)}` : '/audit-lab/review')
   }
 
   return (
@@ -319,19 +319,22 @@ export default function FRAPrintReportPage({
           />
         </div>
       )}
-      <div className="no-print flex items-center justify-center gap-4 bg-slate-200 py-2 px-4 border-b border-slate-300 shrink-0">
-        <span className="text-sm text-slate-600">
-          Print preview is read-only, so photo delete buttons and comment boxes are hidden. Use <strong>Back to editable report</strong> to manage photos, or <strong>Download PDF</strong> to export.
-        </span>
-        <Button variant="default" size="sm" onClick={handleDownloadPDF} disabled={generatingPdf} className="bg-indigo-600 hover:bg-indigo-500">
-          {generatingPdf ? (<><FRALoadingGlyph className="mr-2 h-4 w-4 text-white" />Generating...</>) : (<><Download className="h-4 w-4 mr-2" />Download PDF</>)}
+      <div className="no-print flex flex-wrap items-center justify-center gap-2 border-b border-slate-300 bg-slate-100 p-2">
+        <Button variant="ghost" onClick={handleClosePreview} className="min-h-11 text-slate-800">
+          <X className="mr-2 h-4 w-4" />{instanceId && !error ? 'Back to editable report' : 'Back to audits'}
         </Button>
-        <Button variant="default" size="sm" onClick={handlePrint} className="bg-slate-700 hover:bg-slate-600">
-          <Printer className="h-4 w-4 mr-2" />Print
-        </Button>
-        <Button variant="ghost" size="sm" onClick={handleClosePreview} className="text-slate-600 hover:text-slate-900">
-          <X className="h-4 w-4 mr-2" />Back to editable report
-        </Button>
+        {fraData && !error && (
+          <>
+            <p className="hidden text-sm text-slate-700 lg:block">Open the editable report to change photos or comments.</p>
+            <Button onClick={handleDownloadPDF} disabled={generatingPdf} className="min-h-11 bg-indigo-700 hover:bg-indigo-800">
+              {generatingPdf ? <FRALoadingGlyph className="mr-2 h-4 w-4 text-white" /> : <Download className="mr-2 h-4 w-4" />}
+              {generatingPdf ? 'Preparing…' : 'Download PDF'}
+            </Button>
+            <Button onClick={handlePrint} className="min-h-11 bg-slate-700 hover:bg-slate-600">
+              <Printer className="mr-2 h-4 w-4" />Print
+            </Button>
+          </>
+        )}
       </div>
       <div className="fra-print-page-content flex-1 min-h-0 overflow-auto bg-white">
         {loading ? (
@@ -346,7 +349,7 @@ export default function FRAPrintReportPage({
             panelClassName="max-w-lg"
           />
         ) : error ? (
-          <div className="p-6 text-sm text-red-600">{error}</div>
+          <div role="alert" className="p-6 text-sm text-red-800">{error}</div>
         ) : fraData ? (
           <FRAReportView data={fraData} onDataUpdate={fetchData} showPrintHeaderFooter />
         ) : (

@@ -918,7 +918,7 @@ export function AuditTable({
                 className="bg-white min-h-[var(--touch-target-min)]"
               />
               <Select value={area} onValueChange={setArea}>
-                <SelectTrigger className="w-full bg-white min-h-[var(--touch-target-min)]">
+                <SelectTrigger aria-label="Filter by area" className="w-full bg-white min-h-[var(--touch-target-min)]">
                   <SelectValue placeholder="Area" />
                 </SelectTrigger>
                 <SelectContent>
@@ -979,7 +979,7 @@ export function AuditTable({
           </div>
           {yearFilter}
           <Select value={area} onValueChange={setArea}>
-            <SelectTrigger className="w-full sm:w-44 bg-white min-h-[var(--touch-target-min)]">
+            <SelectTrigger aria-label="Filter by area" className="w-full sm:w-44 bg-white min-h-[var(--touch-target-min)]">
               <SelectValue placeholder="Area" />
             </SelectTrigger>
             <SelectContent>

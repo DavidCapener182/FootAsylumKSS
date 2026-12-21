@@ -440,7 +440,7 @@ export function AdminClient() {
                   onValueChange={(value) => setInviteRole(value as UserRole)}
                   disabled={inviting}
                 >
-                  <SelectTrigger className="mt-1">
+                  <SelectTrigger id="invite-role" className="mt-1">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -600,7 +600,7 @@ export function AdminClient() {
                             onValueChange={(value) => handleRoleChange(user.id, value as UserRole)}
                             disabled={saving === user.id}
                           >
-                            <SelectTrigger className="w-full min-w-[160px]">
+                            <SelectTrigger aria-label={`Role for ${user.full_name || user.email || "this user"}`} className="w-full min-w-[160px]">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -807,7 +807,7 @@ export function AdminClient() {
                             onValueChange={(value) => handleRoleChange(user.id, value as UserRole)}
                             disabled={saving === user.id}
                           >
-                            <SelectTrigger className="w-full min-w-[160px]">
+                            <SelectTrigger aria-label={`Role for ${user.full_name || user.email || "this user"}`} className="w-full min-w-[160px]">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

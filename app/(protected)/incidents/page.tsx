@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
-import { requireAuth } from '@/lib/auth'
+import { getUserProfile, requireAuth } from '@/lib/auth'
+import { can } from '@/lib/role-capabilities'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -240,6 +241,7 @@ export default async function IncidentsPage({
   searchParams: IncidentListSearchParams
 }) {
   await requireAuth()
+  const profile = await getUserProfile()
   const filters: IncidentFilters = {
     store_id: searchParams.store_id || undefined,
     status: searchParams.status && searchParams.status !== 'all' ? searchParams.status : undefined,
@@ -491,7 +493,7 @@ export default async function IncidentsPage({
           </p>
         </div>
         <div className="flex-shrink-0">
-          <NewIncidentButton />
+          {can(profile?.role, 'manageIncidents') && <NewIncidentButton />}
         </div>
       </div>
 
@@ -523,6 +525,7 @@ export default async function IncidentsPage({
 
               <div className="space-y-2.5 border-t border-slate-200 bg-white px-3 py-3">
                 <select
+                  aria-label="Incident status"
                   name="status"
                   defaultValue={searchParams.status || 'all'}
                   className="min-h-[48px] w-full rounded-[16px] border border-slate-200 bg-white px-4 text-base"
@@ -534,6 +537,7 @@ export default async function IncidentsPage({
                 </select>
 
                 <select
+                  aria-label="Incident severity"
                   name="severity"
                   defaultValue={searchParams.severity || 'all'}
                   className="min-h-[48px] w-full rounded-[16px] border border-slate-200 bg-white px-4 text-base"
@@ -546,6 +550,7 @@ export default async function IncidentsPage({
                 </select>
 
                 <select
+                  aria-label="Incident year"
                   name="year"
                   defaultValue={searchParams.year || 'all'}
                   className="min-h-[48px] w-full rounded-[16px] border border-slate-200 bg-white px-4 text-base"
@@ -600,6 +605,7 @@ export default async function IncidentsPage({
             </div>
 
             <select
+              aria-label="Incident status"
               name="status"
               defaultValue={searchParams.status || 'all'}
               className="h-10 min-h-[44px] rounded-md border border-slate-200 bg-white px-3 text-sm"
@@ -611,6 +617,7 @@ export default async function IncidentsPage({
             </select>
 
             <select
+              aria-label="Incident severity"
               name="severity"
               defaultValue={searchParams.severity || 'all'}
               className="h-10 min-h-[44px] rounded-md border border-slate-200 bg-white px-3 text-sm"
@@ -623,6 +630,7 @@ export default async function IncidentsPage({
             </select>
 
             <select
+              aria-label="Incident year"
               name="year"
               defaultValue={searchParams.year || 'all'}
               className="h-10 min-h-[44px] rounded-md border border-slate-200 bg-white px-3 text-sm"

@@ -4,7 +4,6 @@ import localFont from "next/font/local"
 import "./globals.css"
 import "./workspace.css"
 import { ServiceWorkerRegister } from '@/components/offline/service-worker-register'
-import { WebVitalsReporter } from '@/components/observability/web-vitals-reporter'
 
 const inter = Inter({ subsets: ["latin"] })
 const display = localFont({
@@ -56,7 +55,6 @@ export default function RootLayout({
       <body className={`${inter.className} ${display.variable}`} suppressHydrationWarning>
         {children}
         <ServiceWorkerRegister />
-        <WebVitalsReporter />
       </body>
     </html>
   )

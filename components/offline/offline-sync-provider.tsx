@@ -6,7 +6,8 @@ import {
   deleteOfflineDraft,
   deleteOfflineQueueItem,
   enqueueOfflineRequest,
-  listOfflineDrafts,
+  countOfflineDrafts,
+  getOfflineDraft,
   listOfflineQueue,
   saveOfflineDraft,
   updateOfflineQueueItem,
@@ -38,13 +39,15 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (typeof window === 'undefined' || !window.indexedDB) return
-    const [queue, drafts] = await Promise.all([listOfflineQueue(), listOfflineDrafts()])
+    const state = await Promise.all([listOfflineQueue(), countOfflineDrafts()]).catch(() => null)
+    if (!state) return
+    const [queue, draftsCount] = state
     setSnapshot((current) => ({
       ...current,
       isOnline: navigator.onLine,
       pendingCount: queue.length,
       failedCount: queue.filter((item) => Boolean(item.lastError)).length,
-      draftsCount: drafts.length,
+      draftsCount,
     }))
   }, [])
 
@@ -78,8 +81,9 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const setOnlineState = () => {
       setSnapshot((current) => ({ ...current, isOnline: navigator.onLine }))
-      if (navigator.onLine) void syncNow()
+      if (navigator.onLine) void syncNow().catch(() => undefined)
     }
+    setSnapshot(current => ({ ...current, isOnline: navigator.onLine }))
     void refresh()
     window.addEventListener('online', setOnlineState)
     window.addEventListener('offline', setOnlineState)
@@ -90,7 +94,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   }, [refresh, syncNow])
 
   const saveDraft = useCallback(async <T,>(input: { id: string; kind: OfflineDraftKind; recordId?: string | null; payload: T }) => {
-    const existing = (await listOfflineDrafts()).find((draft) => draft.id === input.id)
+    const existing = await getOfflineDraft(input.id)
     const now = new Date().toISOString()
     const draft: OfflineDraft<T> = {
       id: input.id,

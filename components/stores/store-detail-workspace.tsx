@@ -295,7 +295,7 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
 
   return (
     <div className="workspace-page-inset space-y-3 sm:space-y-6">
-      <nav className="flex items-center gap-2 text-xs text-slate-400 sm:text-sm">
+      <nav className="flex items-center gap-2 text-xs text-slate-600 sm:text-sm">
         <Link href="/stores" className="transition-colors hover:text-blue-600">
           Stores / CRM
         </Link>
@@ -360,7 +360,7 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
               key={tab}
               onClick={() => setActiveTab(value)}
               className={`relative whitespace-nowrap pb-3 text-sm font-semibold transition-all sm:pb-4 ${
-                isActive ? 'text-[#334e27]' : 'text-slate-400 hover:text-slate-600'
+                isActive ? 'text-[#334e27]' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {tab}
@@ -376,18 +376,18 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Overall Compliance</p>
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Overall Compliance</p>
                   <p className="mt-1 text-xl font-black text-slate-900 sm:mt-2 sm:text-2xl">{complianceLevel.label}</p>
                   <p className="mt-1 hidden text-sm text-slate-500 sm:block">{complianceLevel.summary}</p>
                 </div>
-                <ShieldCheck className="h-6 w-6 text-slate-400 sm:h-8 sm:w-8" />
+                <ShieldCheck className="h-6 w-6 text-slate-600 sm:h-8 sm:w-8" />
               </div>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Audit Lifecycle</p>
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Audit Lifecycle</p>
                   <div className="mt-2">
                     <StatusBadge type="audit" status={auditLifecycle.status} label={auditLifecycle.label} />
                   </div>
@@ -400,7 +400,7 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Fire Risk Assessment</p>
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Fire Risk Assessment</p>
                   <div className="mt-2">{renderFRAStatusBadge(fraStatus, fraDaysUntilDue)}</div>
                   <p className="mt-2 hidden text-sm text-slate-500 sm:block">
                     {fraStatus === 'required'
@@ -417,7 +417,7 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Action Control</p>
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Action Control</p>
                   <p className={`mt-1 text-xl font-black sm:mt-2 sm:text-2xl ${overdueActions.length > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
                     {overdueActions.length}
                   </p>
@@ -437,7 +437,7 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
                   <h3 className="text-base font-bold text-slate-900 sm:text-lg">Compliance Priorities</h3>
                   <p className="hidden text-sm text-slate-500 sm:block">The next items that need operational attention for this store.</p>
                 </div>
-                <TrendingUp className="h-5 w-5 text-slate-400" />
+                <TrendingUp className="h-5 w-5 text-slate-600" />
               </div>
               <div className="divide-y divide-slate-100">
                 {[
@@ -682,15 +682,15 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
         <div className="space-y-3 sm:space-y-6">
           <div className="grid grid-cols-3 gap-2 sm:gap-6">
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
-              <p className="mb-1 text-xs font-bold uppercase text-slate-400">Open Cases</p>
+              <p className="mb-1 text-xs font-bold uppercase text-slate-600">Open Cases</p>
               <p className="text-2xl font-bold sm:text-3xl">{ongoingIncidents.length}</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
-              <p className="mb-1 text-xs font-bold uppercase text-slate-400">Total Reported</p>
+              <p className="mb-1 text-xs font-bold uppercase text-slate-600">Total Reported</p>
               <p className="text-2xl font-bold sm:text-3xl">{incidents.length}</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
-              <p className="mb-1 text-xs font-bold uppercase text-slate-400">Severity Index</p>
+              <p className="mb-1 text-xs font-bold uppercase text-slate-600">Severity Index</p>
               <p className={`text-2xl font-bold sm:text-3xl ${severityIndex.className}`}>{severityIndex.label}</p>
             </div>
           </div>
@@ -716,7 +716,7 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
                     </div>
                     <div className="flex-1">
                       <div className="mb-2 flex justify-between gap-3">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-mono font-bold text-slate-400">
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-mono font-bold text-slate-600">
                           {incident.reference_no}
                         </span>
                         <span className="flex items-center gap-1 text-xs text-slate-500">

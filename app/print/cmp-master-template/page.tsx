@@ -1,3 +1,4 @@
+import { PlanPreview } from '@/components/plans/plan-preview'
 import { ArrowLeft, Download } from 'lucide-react'
 import { CmpMasterTemplateDocument } from '@/components/cmp/cmp-master-template-document'
 import { CmpMasterTemplatePrintToolbar } from '@/components/cmp/cmp-master-template-print-toolbar'
@@ -49,8 +50,8 @@ export default async function CmpMasterTemplatePrintPage({
     <div className="cmp-master-template-print-root bg-white">
       <style>{`@page { size: ${pageSize}; margin: 0; }`}</style>
 
-      <div className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:px-6">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="no-print z-20 flex flex-col gap-2 border-b border-slate-200 bg-white/95 p-3 backdrop-blur sm:sticky sm:top-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3 md:px-6">
+        <div className="flex flex-wrap items-center gap-2 [&>*]:min-h-11">
           <a
             href="/admin/crowd-management-plans/master-templates"
             className={cn(buttonVariants({ variant: 'outline' }))}
@@ -67,11 +68,13 @@ export default async function CmpMasterTemplatePrintPage({
             Download PDF
           </a>
         </div>
-        <div className="text-sm font-medium text-slate-600">{template.title}</div>
+        <div className="order-first text-sm font-semibold text-slate-700 sm:order-last">{template.title}</div>
       </div>
 
       <div className="cmp-master-template-print-stage bg-slate-200 px-4 py-6 md:px-6">
-        <CmpMasterTemplateDocument template={template} prefillValues={prefillValues} />
+        <PlanPreview>
+          <CmpMasterTemplateDocument template={template} prefillValues={prefillValues} />
+        </PlanPreview>
       </div>
     </div>
   )

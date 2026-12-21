@@ -1610,7 +1610,7 @@ function SectionPage({
         {page.showHeading ? (
           <h2 className="text-[22px] font-semibold tracking-tight text-slate-950">{page.title}</h2>
         ) : page.continuation ? (
-          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-600">
             Continued
           </div>
         ) : null}
@@ -1651,7 +1651,7 @@ function AnnexPage({
         {page.showHeading ? (
           <h2 className="text-[22px] font-semibold tracking-tight text-slate-950">Annex: {page.title}</h2>
         ) : page.continuation ? (
-          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-600">
             Annex Continued
           </div>
         ) : null}

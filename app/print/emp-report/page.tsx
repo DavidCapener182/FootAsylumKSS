@@ -1,3 +1,4 @@
+import { PlanPreview } from '@/components/plans/plan-preview'
 import { ArrowLeft, Download, FileText } from 'lucide-react'
 import type { Metadata } from 'next'
 import { EmpDocumentTitle } from '@/components/emp/emp-document-title'
@@ -60,8 +61,8 @@ export default async function EmpPrintReportPage({
           ? `${previewData.model.coverRows.find((row) => row.label === 'Event')?.value || previewData.model.title} - Operational Risk Assessment`
           : previewData.model.title}
         />
-        <div className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:px-6">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="no-print z-20 flex flex-col gap-2 border-b border-slate-200 bg-white/95 p-3 backdrop-blur sm:sticky sm:top-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3 md:px-6">
+          <div className="flex flex-wrap items-center gap-2 [&>*]:min-h-11">
             <a
               href={`/admin/event-management-plans/${planId}`}
               className={cn(buttonVariants({ variant: 'outline' }))}
@@ -88,9 +89,11 @@ export default async function EmpPrintReportPage({
               Download DOCX
             </a>
           </div>
-          <div className="text-sm font-medium text-slate-600">{output === 'risk-assessment' ? 'RA Preview' : 'EMP Preview'}</div>
+          <div className="order-first text-sm font-semibold text-slate-700 sm:order-last">{output === 'risk-assessment' ? 'RA Preview' : 'EMP Preview'}</div>
         </div>
-        <EmpPreviewDocument model={previewData.model} output={output} />
+        <PlanPreview printDocument="emp">
+          <EmpPreviewDocument model={previewData.model} output={output} />
+        </PlanPreview>
       </div>
     )
   } catch (error) {

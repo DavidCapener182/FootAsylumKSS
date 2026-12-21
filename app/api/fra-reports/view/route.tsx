@@ -159,6 +159,12 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(dataWithPhotos)
   } catch (error: any) {
+    if (['Audit instance not found', 'Invalid FRA audit instance', 'Assessment store unavailable'].includes(error?.message)) {
+      return NextResponse.json(
+        { error: 'This assessment is unavailable. Choose another report from the review list.' },
+        { status: 404 },
+      )
+    }
     console.error('Error generating FRA report:', error)
     return NextResponse.json(
       { error: 'Failed to generate FRA report', details: error.message },

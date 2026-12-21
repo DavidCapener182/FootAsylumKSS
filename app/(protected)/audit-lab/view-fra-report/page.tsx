@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FRAReportView } from '@/components/fra/fra-report-view'
 import { FRALoadingGlyph, FRAReportLoadingState } from '@/components/fra/fra-report-loading'
 import { Button } from '@/components/ui/button'
-import { Loader2, Save, Printer, X, Download } from 'lucide-react'
+import { Loader2, Save, Printer, Download } from 'lucide-react'
 import { getFraReportFilename } from '@/lib/utils'
 
 const EMPTY_ACTION_RECOMMENDATIONS: Array<{ recommendation: string; priority: 'Low' | 'Medium' | 'High'; dueNote?: string }> = []
@@ -161,7 +161,7 @@ export default function FRAReportViewPage({
 
   const fetchData = async () => {
     if (!instanceId) {
-      setError('Missing audit instance ID')
+      setError('Choose a fire risk assessment from the review list to open its report.')
       setLoading(false)
       return
     }
@@ -386,13 +386,10 @@ export default function FRAReportViewPage({
     finally { setSaving(false) }
   }
 
-  const handlePrint = () => {
-    // Open standalone print URL so print always runs in print-document context (no scroll clipping)
-    if (instanceId && typeof window !== 'undefined') {
-      window.open(`${window.location.origin}/print/fra-report?instanceId=${instanceId}`, '_blank', 'noopener,noreferrer')
-    } else {
-      window.print()
-    }
+  const handlePrintPreview = () => {
+    if (!instanceId) return
+    const base = typeof window !== 'undefined' ? window.location.origin : ''
+    window.open(`${base}/print/fra-report?instanceId=${encodeURIComponent(instanceId)}`, '_blank', 'noopener,noreferrer')
   }
 
   const handleDownloadPDF = async () => {
@@ -430,17 +427,6 @@ export default function FRAReportViewPage({
     } finally {
       setGeneratingPdf(false)
     }
-  }
-
-  const handlePrintPreview = () => {
-    if (!instanceId) return
-    const base = typeof window !== 'undefined' ? window.location.origin : ''
-    window.open(`${base}/print/fra-report?instanceId=${instanceId}`, '_blank', 'noopener,noreferrer')
-  }
-
-  const handleClosePreview = () => {
-    if (!instanceId) return
-    router.push(`/audit-lab/view-fra-report?instanceId=${instanceId}`)
   }
 
   if (publication || review) {
@@ -492,68 +478,40 @@ export default function FRAReportViewPage({
           />
         </div>
       )}
-      <div className="no-print sticky top-0 z-10 flex items-center justify-between gap-4 bg-slate-900 text-white px-4 py-3 shadow">
-        <div className="flex items-center gap-4">
-          <Link href="/audit-lab" className="text-sm font-semibold uppercase tracking-wide">
-            ← Back to Audits
-          </Link>
-          <span className="text-xs text-slate-300">
-            View FRA Report
-          </span>
-        </div>
-        <div className="flex items-center gap-2 print:hidden">
-          {saveError && (
-            <span className="text-red-400 text-sm mr-2">{saveError}</span>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handlePrintPreview}
-            className="bg-slate-800 hover:bg-slate-700 text-white border-slate-600"
-          >
-            <Printer className="h-4 w-4 mr-2" />
-            Print preview
-          </Button>
-          <Button
-            variant="default"
-            size="sm"
-            onClick={handleDownloadPDF}
-            disabled={generatingPdf || !fraData}
-            className="bg-indigo-600 hover:bg-indigo-500"
-          >
-            {generatingPdf ? (
-              <>
-                <FRALoadingGlyph className="mr-2 h-4 w-4 text-white" />
-                Generating...
-              </>
-            ) : (
-              <>
-                <Download className="h-4 w-4 mr-2" />
-                Download PDF
-              </>
-            )}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handlePrint}
-            className="bg-slate-700 hover:bg-slate-600 text-white border-0"
-          >
-            <Printer className="h-4 w-4 mr-2" />
-            Print
-          </Button>
-          <Button
-            variant="default"
-            size="sm"
-            onClick={handleSave}
-            disabled={saving || !fraData?.fraInstance || (actionApproval.required && !actionApproval.approved)}
-            className="bg-indigo-600 hover:bg-indigo-500"
-          >
-            {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            {!saving && !saveSuccess && <Save className="h-4 w-4 mr-2" />}
-            {saving ? 'Preparing PDF…' : saveSuccess ? 'Saved' : 'Finish & review PDF'}
-          </Button>
-        </div>
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-3 py-2 text-white sm:px-4">
+        <Link href="/audit-lab/review" className="inline-flex min-h-11 items-center text-sm font-semibold">
+          ← Back to audits
+        </Link>
+        {fraData && !error && !needsSetup && (
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            <Button
+              variant="outline"
+              onClick={handlePrintPreview}
+              className="min-h-11 border-slate-600 bg-slate-800 px-1 text-white hover:bg-slate-700 hover:text-white sm:px-3"
+            >
+              <Printer className="mr-2 hidden h-4 w-4 sm:block" />
+              Print preview
+            </Button>
+            <Button
+              onClick={handleDownloadPDF}
+              disabled={generatingPdf}
+              className="min-h-11 bg-slate-700 px-1 text-white hover:bg-slate-600 sm:px-3"
+            >
+              {generatingPdf ? <FRALoadingGlyph className="mr-2 h-4 w-4 text-white" /> : <Download className="mr-2 hidden h-4 w-4 sm:block" />}
+              {generatingPdf ? 'Preparing…' : 'Download PDF'}
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={saving || !fraData.fraInstance || (actionApproval.required && !actionApproval.approved)}
+              className="col-span-2 min-h-11 bg-indigo-600 hover:bg-indigo-700"
+            >
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {!saving && !saveSuccess && <Save className="mr-2 h-4 w-4" />}
+              {saving ? 'Preparing PDF…' : saveSuccess ? 'Saved' : 'Finish & review PDF'}
+            </Button>
+          </div>
+        )}
+        {saveError && <p role="alert" className="w-full break-words text-sm text-red-200">{saveError}</p>}
       </div>
       <div className="fra-view-scroll-container h-[calc(100vh-48px)] bg-white print:block print:h-auto">
         <div className="mx-auto h-full w-full max-w-[1200px] overflow-auto px-2 py-3 print:w-full print:max-w-none print:h-auto print:overflow-visible print:min-h-0">
@@ -582,7 +540,7 @@ export default function FRAReportViewPage({
               </div>
             </div>
           ) : error ? (
-            <div className="p-6 text-sm text-red-600">{error}</div>
+            <div role="alert" className="p-6 text-sm text-red-800">{error}</div>
           ) : fraData ? (
             <>
               {instanceId && fraData.store?.id ? <FraActionApproval

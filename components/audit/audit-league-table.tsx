@@ -148,7 +148,7 @@ export function AuditLeagueTable({
           </div>
           {yearFilter}
           <Select value={area} onValueChange={setArea}>
-            <SelectTrigger className="w-full sm:w-44 bg-white min-h-[44px]">
+            <SelectTrigger aria-label="Filter by area" className="w-full sm:w-44 bg-white min-h-[44px]">
               <SelectValue placeholder="Area" />
             </SelectTrigger>
             <SelectContent>

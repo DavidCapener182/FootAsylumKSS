@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { AlertTriangle, LogOut, Menu } from 'lucide-react'
 import { useSidebar } from './sidebar-provider'
+import { navigationPath } from './navigation-path'
 import { getMobilePageTitle } from './mobile-nav-config'
 import { cn, formatAppDate, formatAppDateTime, formatAppTime } from '@/lib/utils'
 import { StoreSearch } from '@/components/layout/store-search'
@@ -335,6 +336,7 @@ function pickBestPresenceMeta(
 export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
   const { isOpen, setIsOpen } = useSidebar()
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const isCmpSection = isCmpSectionPath(pathname)
   const isEmpSection = isEmpSectionPath(pathname)
   const isKssPlanSection = isCmpSection || isEmpSection
@@ -366,7 +368,7 @@ export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
       const context = Array.from(document.querySelectorAll<HTMLElement>('[data-viewing-document]'))
         .find(element => element.getClientRects().length > 0)?.dataset.viewingDocument || null
       const body = JSON.stringify({ path: window.location.pathname,
-        title: (heading || getMobilePageTitle(window.location.pathname)).slice(0, 300),
+        title: (heading || getMobilePageTitle(window.location.pathname + window.location.search)).slice(0, 300),
         document: context?.slice(0, 300) || null })
       if (!force && body === lastObservation) return
       lastObservation = body
@@ -623,7 +625,7 @@ export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
   const mobileOverflowCount = Math.max(onlineUsers.length - mobileVisibleUsers.length, 0)
   const planPageTitle = isEmpSection ? getEmpPageTitle(pathname) : getCmpPageTitle(pathname)
   const planBrand = isEmpSection ? 'KSS Event Management' : 'KSS Crowd Management'
-  const mobilePageTitle = isKssPlanSection ? planPageTitle : getMobilePageTitle(pathname || '/')
+  const mobilePageTitle = isKssPlanSection ? planPageTitle : getMobilePageTitle(navigationPath(pathname || '/', searchParams?.get('kind')))
 
   return (
     <header
@@ -646,7 +648,7 @@ export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
           </button>
 
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold tracking-[0.16em] text-white/45">
+            <p className="text-[10px] font-semibold tracking-[0.16em] text-white/70">
               {isKssPlanSection ? planBrand : 'KSS x Footasylum'}
             </p>
             <h1 className="truncate text-[1.08rem] font-semibold tracking-[-0.01em] text-white">{mobilePageTitle}</h1>
@@ -698,7 +700,7 @@ export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
           </button>
           {isKssPlanSection ? (
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-white/45">
+              <p className="text-[11px] font-semibold tracking-[0.18em] text-white/70">
                 {planBrand}
               </p>
               <p className="truncate text-sm font-semibold text-white">

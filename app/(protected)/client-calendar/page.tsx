@@ -26,7 +26,7 @@ export default async function ClientCalendarPage({ searchParams }: { searchParam
   }
   const dates = [...new Set([...days.keys(), ...plannedByDate.keys()])].sort()
 
-  return <main className="min-h-full bg-[#f5f7f8] px-4 py-8 sm:px-8">
+  return <div className="min-h-full bg-[#f5f7f8] px-4 py-8 sm:px-8">
     <div className="mx-auto max-w-5xl">
       <p className="text-xs font-bold uppercase tracking-widest text-indigo-700">Footasylum</p>
       <h1 className="mt-2 text-3xl font-bold text-slate-950">Calendar</h1>
@@ -48,5 +48,5 @@ export default async function ClientCalendarPage({ searchParams }: { searchParam
             </li>)}</ul>
           </section>)}</div>}
     </div>
-  </main>
+  </div>
 }

@@ -1,3 +1,4 @@
+import { incidentActorName } from '@/lib/incidents/activity'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { format } from 'date-fns'
 
@@ -96,33 +97,6 @@ interface IncidentActivityProps {
   incidentActorOverrideName?: string | null
 }
 
-function isStoreManagerLabel(value: string | null | undefined): boolean {
-  if (typeof value !== 'string') return false
-  return /\s-\smanager$/i.test(value.trim())
-}
-
-function resolveActorName(
-  activity: any,
-  userMap: Map<string, string | null>,
-  incidentActorOverrideName?: string | null
-): string {
-  if (activity?.entity_type === 'incident' && isStoreManagerLabel(incidentActorOverrideName)) {
-    return incidentActorOverrideName!.trim()
-  }
-
-  const profileName = activity?.performed_by?.full_name
-  if (typeof profileName === 'string' && profileName.trim()) {
-    return profileName.trim()
-  }
-
-  if (isUUID(activity?.performed_by_user_id)) {
-    const userName = userMap.get(activity.performed_by_user_id)
-    if (userName) return userName
-  }
-
-  return 'System'
-}
-
 export function IncidentActivity({ activityLog, userMap, incidentActorOverrideName }: IncidentActivityProps) {
 
   return (
@@ -139,7 +113,7 @@ export function IncidentActivity({ activityLog, userMap, incidentActorOverrideNa
               {activityLog.map((activity) => {
                 const changedFields = getChangedFields(activity.details)
                 const entityTypeLabel = formatEntityType(activity.entity_type)
-                const actorName = resolveActorName(activity, userMap, incidentActorOverrideName)
+                const actorName = incidentActorName(activity, userMap, incidentActorOverrideName)
                 
                 return (
                   <div key={activity.id} className="relative border-l-2 border-slate-200 pl-4 sm:pl-6">

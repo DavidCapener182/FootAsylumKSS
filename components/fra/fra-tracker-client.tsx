@@ -165,7 +165,7 @@ export function FRATrackerClient({ stores, userRole }: FRATrackerClientProps) {
         <div className="space-y-3 sm:space-y-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
-              <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-600 md:text-xs">
+              <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 md:text-xs">
                 <Flame size={14} />
                 Fire Compliance Monitoring
               </div>
@@ -195,7 +195,7 @@ export function FRATrackerClient({ stores, userRole }: FRATrackerClientProps) {
         <div className="border-b border-slate-100 p-3 sm:p-4 md:p-6">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-600">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-800">
                 <AlertTriangle className="h-4 w-4" />
                 Attention Required
               </div>

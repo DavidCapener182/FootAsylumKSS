@@ -28,35 +28,11 @@ function ResetPasswordContent() {
   const isInvite = activeLinkType === 'invite'
 
   useEffect(() => {
-    // Check if we have the necessary tokens in the URL
-    // Can come from password reset (type=recovery) or invitation (type=invite)
-    // Tokens can be in hash (#) or query parameters (?)
-    const hashParams = new URLSearchParams(window.location.hash.substring(1))
-    const queryParams = new URLSearchParams(window.location.search)
-    
-    // Try hash first, then query params
-    const accessToken = hashParams.get('access_token') || queryParams.get('access_token')
-    const type = hashParams.get('type') || queryParams.get('type')
-    const refreshToken = hashParams.get('refresh_token') || queryParams.get('refresh_token')
-
-    if (type) {
-      setLinkType(type)
-    }
-
-    if ((type === 'recovery' || type === 'invite' || type === 'signup') && accessToken) {
-      // User came from email link (password reset or invitation), we can proceed
-      // If tokens are in query params, we might need to redirect to hash format
-      if (queryParams.get('access_token') && !hashParams.get('access_token')) {
-        // Supabase sometimes uses query params, but we need hash for client-side
-        // The page should still work, but let's log for debugging
-        console.log('Tokens found in query params')
-      }
-    } else if (!accessToken) {
-      // No valid token found - might be a direct visit or expired link
-      setIsExpired(true)
-      setError('This link has expired or is invalid.')
-    }
-  }, [router])
+    const hash = new URLSearchParams(window.location.hash.slice(1))
+    const query = new URLSearchParams(window.location.search)
+    setLinkType(hash.get('type') || query.get('type'))
+    setIsExpired(!(hash.get('access_token') || query.get('access_token')))
+  }, [searchParams])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -74,52 +50,55 @@ function ResetPasswordContent() {
 
     setLoading(true)
 
-    const supabase = createClient()
-    
-    // Get the access token from the URL (check both hash and query params)
-    const hashParams = new URLSearchParams(window.location.hash.substring(1))
-    const queryParams = new URLSearchParams(window.location.search)
-    
-    const accessToken = hashParams.get('access_token') || queryParams.get('access_token')
-    const refreshToken = hashParams.get('refresh_token') || queryParams.get('refresh_token')
-    const type = hashParams.get('type') || queryParams.get('type')
+    try {
+      const supabase = createClient()
 
-    if (!accessToken) {
-      setError('Invalid or expired link. Please request a new invitation or password reset.')
-      setIsExpired(true)
+      // Get the access token from the URL (check both hash and query params)
+      const hashParams = new URLSearchParams(window.location.hash.substring(1))
+      const queryParams = new URLSearchParams(window.location.search)
+
+      const accessToken = hashParams.get('access_token') || queryParams.get('access_token')
+      const refreshToken = hashParams.get('refresh_token') || queryParams.get('refresh_token')
+
+      if (!accessToken) {
+        setIsExpired(true)
+        return
+      }
+
+      // Set the session with the tokens from the email link
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken || '',
+      })
+
+      if (sessionError) {
+        if (sessionError.status && sessionError.status >= 400 && sessionError.status < 500 && sessionError.status !== 429) {
+          setIsExpired(true)
+        } else {
+          setError('Couldn’t check your link. Check your connection and try again.')
+        }
+        return
+      }
+
+      // Update the password
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: password,
+      })
+
+      if (updateError) {
+        setError(updateError.message)
+      } else {
+        setSuccess(true)
+        // Redirect to home page after password is set (user is now logged in)
+        setTimeout(() => {
+          router.push('/')
+          router.refresh()
+        }, 1500)
+      }
+    } catch {
+      setError('Couldn’t update your password. Check your connection and try again.')
+    } finally {
       setLoading(false)
-      return
-    }
-
-    // Set the session with the tokens from the email link
-    const { error: sessionError } = await supabase.auth.setSession({
-      access_token: accessToken,
-      refresh_token: refreshToken || '',
-    })
-
-    if (sessionError) {
-      setError('Invalid or expired link. Please request a new one.')
-      setIsExpired(true)
-      setLoading(false)
-      return
-    }
-
-    // Update the password
-    const { error: updateError } = await supabase.auth.updateUser({
-      password: password,
-    })
-
-    if (updateError) {
-      setError(updateError.message)
-      setLoading(false)
-    } else {
-      setSuccess(true)
-      // Redirect to home page after password is set (user is now logged in)
-      // For invitations, they should go to the app, not back to login
-      setTimeout(() => {
-        router.push('/')
-        router.refresh()
-      }, 1500)
     }
   }
 
@@ -140,6 +119,35 @@ function ResetPasswordContent() {
     )
   }
 
+  if (isExpired) {
+    return (
+      <AuthShell logoSize="compact" desktopLogoPosition="corner">
+        <Card className={authCardClassName} data-reset-card>
+          <CardHeader className="px-5 pt-5 text-center sm:px-6 sm:pt-6">
+            <CardTitle className="text-2xl font-bold text-slate-900 sm:text-3xl">
+              {isInvite ? 'Request a new invitation' : 'Request a new link'}
+            </CardTitle>
+            <CardDescription role="alert" className="text-sm text-slate-700 sm:text-base">
+              {isInvite
+                ? 'This invitation is missing or has expired. Ask your administrator to send a new one.'
+                : 'This password reset link is missing or has expired. Request a new one to continue.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 px-5 pb-5 sm:px-6 sm:pb-6">
+            <Button asChild className="min-h-11 w-full bg-[#0e1925] text-white hover:bg-[#1a2f3f]">
+              <Link href="/login/forgot-password">
+                {isInvite ? 'Reset an existing password' : 'Request a new reset link'}
+              </Link>
+            </Button>
+            <Button variant="ghost" asChild className="min-h-11 w-full text-[#0e1925]">
+              <Link href="/login">Back to sign in</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </AuthShell>
+    )
+  }
+
   return (
     <AuthShell logoSize="compact" desktopLogoPosition="corner" contentClassName="max-w-[calc(100vw-2rem)] sm:max-w-md">
         <Card className={authCardClassName} data-reset-card>
@@ -148,9 +156,7 @@ function ResetPasswordContent() {
               {isInvite ? 'Set your password' : 'Set new password'}
             </CardTitle>
             <CardDescription className="mx-auto max-w-sm text-sm text-slate-600 sm:text-base">
-              {isInvite
-                ? 'Welcome! Please set a password to complete your account setup.'
-                : 'Enter your new password below'}
+              {isInvite ? 'Choose a password to complete your account setup.' : 'Enter your new password below.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="px-5 pb-5 sm:px-6 sm:pb-6">
@@ -183,52 +189,14 @@ function ResetPasswordContent() {
                   className="bg-white"
                 />
               </div>
-            {error && (
-              <div className="space-y-4">
-                <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+              {error && (
+                <div role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
                   {error}
                 </div>
-                {isExpired && (
-                  <div className="space-y-3 pt-2">
-                    <p className="text-sm text-muted-foreground">
-                      {activeLinkType === 'invite'
-                        ? 'This invitation link has expired. Please contact your administrator to request a new invitation, or use the options below:'
-                        : 'This password reset link has expired. Please request a new one:'}
-                    </p>
-                    <div className="flex flex-col gap-2">
-                      {activeLinkType === 'invite' ? (
-                        <>
-                          <Link href="/login/forgot-password">
-                            <Button variant="outline" className="w-full border-[#0e1925] text-[#0e1925] hover:bg-[#0e1925] hover:text-white">
-                              Reset Password
-                            </Button>
-                          </Link>
-                          <p className="text-xs text-center text-slate-500">
-                            If you already have an account, you can reset your password here.
-                          </p>
-                        </>
-                      ) : (
-                        <Link href="/login/forgot-password">
-                          <Button variant="outline" className="w-full border-[#0e1925] text-[#0e1925] hover:bg-[#0e1925] hover:text-white">
-                            Request New Reset Link
-                          </Button>
-                        </Link>
-                      )}
-                      <Link href="/login">
-                        <Button variant="ghost" className="w-full text-[#0e1925] hover:bg-[#0e1925]/10">
-                          Back to Login
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-              {!isExpired && (
-                <Button type="submit" className="w-full bg-[#0e1925] hover:bg-[#1a2f3f] text-white" disabled={loading}>
-                  {loading ? 'Updating password...' : 'Update password'}
-                </Button>
               )}
+              <Button type="submit" className="min-h-11 w-full bg-[#0e1925] text-white hover:bg-[#1a2f3f]" disabled={loading}>
+                {loading ? 'Updating password…' : 'Update password'}
+              </Button>
             </form>
           </CardContent>
         </Card>

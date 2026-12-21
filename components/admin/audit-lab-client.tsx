@@ -710,8 +710,9 @@ export function AuditLabClient({ initialTab = 'templates', initialView = 'templa
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Select Store</label>
+                  <label htmlFor="insights-store" className="block text-sm font-medium text-slate-700 mb-2">Select Store</label>
                   <select
+                    id="insights-store"
                     value={dashboardStoreFilter}
                     onChange={(e) => setDashboardStoreFilter(e.target.value)}
                     className="w-full max-w-[360px] px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1199,7 +1200,7 @@ function TemplatesLibraryView({
             onClick={handleCreateFRATemplate}
             disabled={creatingFRA}
             variant="outline"
-            className="w-full justify-center border-orange-600 text-orange-600 hover:bg-orange-50 sm:w-auto"
+            className="w-full justify-center border-orange-600 text-orange-800 hover:bg-orange-50 sm:w-auto"
           >
             {creatingFRA ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -1397,7 +1398,7 @@ function TemplateBuilderView({
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back
@@ -1407,8 +1408,9 @@ function TemplateBuilderView({
       </CardHeader>
       <CardContent className="space-y-6">
         <div>
-          <label className="block text-sm font-medium mb-2">Title *</label>
+          <label htmlFor="template-title" className="block text-sm font-medium mb-2">Title *</label>
           <input
+            id="template-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -1418,8 +1420,9 @@ function TemplateBuilderView({
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Description</label>
+          <label htmlFor="template-description" className="block text-sm font-medium mb-2">Description</label>
           <textarea
+            id="template-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1429,8 +1432,9 @@ function TemplateBuilderView({
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Category</label>
+          <label htmlFor="template-category" className="block text-sm font-medium mb-2">Category</label>
           <select
+            id="template-category"
             value={category}
             onChange={(e) => setCategory(e.target.value as any)}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1443,9 +1447,9 @@ function TemplateBuilderView({
 
         <div className="pt-4 border-t">
           <p className="text-sm text-slate-600 mb-4">
-            Template created. Sections and questions can be added after creation.
+            Give the template a name and choose a category before you create it.
           </p>
-          <div className="flex gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <Button onClick={handleSave} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700">
               {saving ? (
                 <>
@@ -1734,7 +1738,7 @@ function AuditFormView({
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back
@@ -2126,13 +2130,14 @@ function ImportAuditView({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Import Legacy Audit PDF</CardTitle>
+        <CardTitle>Import a previous audit</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium mb-2">Template *</label>
+            <label htmlFor="import-template" className="block text-sm font-medium mb-2">Template *</label>
             <select
+              id="import-template"
               value={templateId}
               onChange={(e) => setTemplateId(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -2144,8 +2149,9 @@ function ImportAuditView({
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-2">Store *</label>
+            <label htmlFor="import-store" className="block text-sm font-medium mb-2">Store *</label>
             <select
+              id="import-store"
               value={selectedStoreId}
               onChange={(e) => setSelectedStoreId(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -2161,8 +2167,9 @@ function ImportAuditView({
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">PDF File *</label>
+          <label htmlFor="import-pdf" className="block text-sm font-medium mb-2">Choose a PDF</label>
           <input
+            id="import-pdf"
             type="file"
             accept="application/pdf"
             onChange={(e) => setFile(e.target.files?.[0] || null)}
@@ -2171,15 +2178,16 @@ function ImportAuditView({
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Or paste audit text</label>
+          <label htmlFor="import-text" className="block text-sm font-medium mb-2">Or paste audit text</label>
           <Textarea
+            id="import-text"
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             placeholder="Paste the full audit text extracted from the PDF..."
             className="min-h-[160px]"
           />
           <p className="mt-2 text-xs text-slate-500">
-            Use this if you already copied the PDF content into text.
+            Use either a PDF or pasted text, then check the details before importing.
           </p>
         </div>
 
@@ -2189,14 +2197,14 @@ function ImportAuditView({
 
         <div className="flex flex-wrap gap-3 items-center">
           <Button onClick={handleParse} disabled={parsing || !file || !templateId}>
-            {parsing ? 'Parsing…' : 'Parse PDF'}
+            {parsing ? 'Reading…' : 'Read PDF'}
           </Button>
           <Button
             variant="secondary"
             onClick={handleParseText}
             disabled={parsing || !rawText.trim() || !templateId}
           >
-            {parsing ? 'Parsing…' : 'Parse Text'}
+            {parsing ? 'Reading…' : 'Read text'}
           </Button>
           <Button
             variant="outline"

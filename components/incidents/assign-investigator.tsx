@@ -43,7 +43,7 @@ export function AssignInvestigator({ incidentId, currentInvestigatorId, profiles
         onValueChange={handleChange}
         disabled={isLoading}
       >
-        <SelectTrigger className="w-[200px]">
+        <SelectTrigger aria-label="Assigned investigator" className="w-full sm:w-[200px]">
           {isLoading ? (
             <Loader2 className="h-4 w-4 animate-spin mr-2" />
           ) : (

@@ -322,7 +322,7 @@ export function CalendarClient({ initialData }: CalendarClientProps) {
                 }
                 className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors sm:min-h-0 sm:flex-none ${
                   eventVisibility.completed
-                    ? 'bg-white text-emerald-600 shadow-sm'
+                    ? 'bg-white text-emerald-800 shadow-sm'
                     : 'text-slate-500 hover:bg-white/50'
                 }`}
               >
@@ -345,7 +345,7 @@ export function CalendarClient({ initialData }: CalendarClientProps) {
             {dayNames.map((day) => (
               <div
                 key={day}
-                className="border-r border-slate-100 py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-400 last:border-r-0"
+                className="border-r border-slate-100 py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-600 last:border-r-0"
               >
                 {day}
               </div>
@@ -366,7 +366,7 @@ export function CalendarClient({ initialData }: CalendarClientProps) {
                       ? 'text-blue-600'
                       : cell.isCurrentMonth
                       ? 'text-slate-700'
-                      : 'text-slate-300'
+                      : 'text-slate-600'
                   }`}
                 >
                   {format(cell.date, 'd')}

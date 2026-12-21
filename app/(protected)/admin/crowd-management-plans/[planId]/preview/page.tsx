@@ -1,3 +1,4 @@
+import { PlanPreview } from '@/components/plans/plan-preview'
 import { ArrowLeft, Download, FileText } from 'lucide-react'
 import { CmpPreviewDocument } from '@/components/cmp/cmp-preview-document'
 import { CmpSetupRequired } from '@/components/cmp/cmp-setup-required'
@@ -80,7 +81,9 @@ export default async function CrowdManagementPlanPreviewPage({
           </div>
         </div>
 
-        <CmpPreviewDocument model={previewData.model} />
+        <PlanPreview>
+          <CmpPreviewDocument model={previewData.model} />
+        </PlanPreview>
       </div>
     )
   } catch (error) {

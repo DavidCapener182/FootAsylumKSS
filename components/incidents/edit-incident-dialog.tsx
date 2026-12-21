@@ -1,5 +1,6 @@
 'use client'
 
+import { toLocalDateTimeInput } from '@/lib/incidents/local-time'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
@@ -29,14 +30,6 @@ type EditIncidentFormValues = z.infer<typeof editIncidentSchema>
 
 interface EditIncidentDialogProps {
   incident: any
-}
-
-function toLocalDateTimeInput(value: string | null | undefined) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const offsetMs = date.getTimezoneOffset() * 60000
-  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16)
 }
 
 export function EditIncidentDialog({ incident }: EditIncidentDialogProps) {

@@ -341,6 +341,7 @@ export default async function ActionsPage({
 
                 <div className="space-y-2.5 border-t border-slate-200 bg-white px-3 py-3">
                   <select
+                    aria-label="Audit question"
                     name="store_question"
                     defaultValue={searchParams.store_question || 'all'}
                     className="min-h-[48px] w-full rounded-[16px] border border-slate-200 bg-white px-4 text-base"
@@ -354,6 +355,7 @@ export default async function ActionsPage({
                   </select>
 
                   <select
+                    aria-label="Action status"
                     name="status"
                     defaultValue={searchParams.status || 'all'}
                     className="min-h-[48px] w-full rounded-[16px] border border-slate-200 bg-white px-4 text-base"
@@ -366,6 +368,7 @@ export default async function ActionsPage({
                   </select>
 
                   <select
+                    aria-label="Action priority"
                     name="priority"
                     defaultValue={searchParams.priority || 'all'}
                     className="min-h-[48px] w-full rounded-[16px] border border-slate-200 bg-white px-4 text-base"
@@ -428,6 +431,7 @@ export default async function ActionsPage({
               </div>
 
               <select
+                aria-label="Audit question"
                 name="store_question"
                 defaultValue={searchParams.store_question || 'all'}
                 className="h-10 min-h-[44px] rounded-md border border-slate-200 bg-white px-3 text-sm md:col-span-2"
@@ -441,6 +445,7 @@ export default async function ActionsPage({
               </select>
 
               <select
+                aria-label="Action status"
                 name="status"
                 defaultValue={searchParams.status || 'all'}
                 className="h-10 min-h-[44px] rounded-md border border-slate-200 bg-white px-3 text-sm"
@@ -453,6 +458,7 @@ export default async function ActionsPage({
               </select>
 
               <select
+                aria-label="Action priority"
                 name="priority"
                 defaultValue={searchParams.priority || 'all'}
                 className="h-10 min-h-[44px] rounded-md border border-slate-200 bg-white px-3 text-sm"

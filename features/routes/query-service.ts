@@ -1,3 +1,4 @@
+import { groupPlannedRoutes, routeExtrasForGroups, type RouteExtras } from './planned-routes'
 import { loadAuditRevisitFollowUps } from '@/lib/audit/revisit-follow-up-server'
 import type { AuditRevisitFollowUp } from '@/lib/audit/revisit-follow-up'
 import { z } from 'zod'
@@ -59,4 +60,20 @@ export async function getRoutePlanningData(): Promise<RoutePlanningData> {
   if (profilesResult.error) throw new Error(`Unable to load route-planning managers: ${profilesResult.error.message}`)
   const followUps = await loadAuditRevisitFollowUps(storesResult.data || [])
   return presentRoutePlanningData(storesResult.data || [], profilesResult.data || [], followUps)
+}
+
+// Only the planner page needs these summaries. Avoid queueing one browser
+// request per route on every refresh, and keep booking validation independent.
+export async function getRouteExtras(stores: RoutePlanningData['stores'], year: number): Promise<RouteExtras | null> {
+  const groups = groupPlannedRoutes(stores, year).filter(group => group.managerId)
+  if (!groups.length) return {}
+  const dates = Array.from(new Set(groups.map(group => group.plannedDate)))
+  const managers = Array.from(new Set(groups.map(group => group.managerId!)))
+  const { data, error } = await createClient()
+    .from('fa_route_operational_items')
+    .select('manager_user_id, planned_date, region, title, start_time')
+    .in('planned_date', dates)
+    .in('manager_user_id', managers)
+    .order('start_time')
+  return error ? null : routeExtrasForGroups(groups, data || [])
 }

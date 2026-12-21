@@ -1,5 +1,7 @@
+import { incidentActorName } from '@/lib/incidents/activity'
 import { createClient } from '@/lib/supabase/server'
-import { requireAuth } from '@/lib/auth'
+import { getUserProfile, requireAuth } from '@/lib/auth'
+import { can } from '@/lib/role-capabilities'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -11,6 +13,7 @@ import { IncidentAttachments } from '@/components/incidents/incident-attachments
 import { IncidentActivity } from '@/components/incidents/incident-activity'
 import { EditIncidentDialog } from '@/components/incidents/edit-incident-dialog'
 import { AssignInvestigator } from '@/components/incidents/assign-investigator'
+import { incidentClosure } from '@/lib/incidents/closure'
 import { IncidentBreadcrumb } from '@/components/incidents/incident-breadcrumb'
 import { CloseIncidentButton } from '@/components/shared/close-incident-button'
 import {
@@ -174,21 +177,16 @@ function withBaselineIncidentActivity(activityLog: any[], incident: any) {
     })
   }
 
-  const closedAt = incident.closed_at || null
-  const shouldShowClosed = incident.status === 'closed' || Boolean(closedAt)
-  if (!hasClosed && shouldShowClosed) {
+  const closedAt = incidentClosure(incident)?.closedAt
+  if (!hasClosed && closedAt) {
     events.push({
       id: `synthetic-closed-${incident.id}`,
       entity_type: 'incident',
       entity_id: incident.id,
       action: 'CLOSED',
-      created_at: closedAt || createdAt || new Date().toISOString(),
-      performed_by_user_id: incident.assigned_investigator_user_id || incident.reported_by_user_id || null,
-      performed_by: incident.investigator?.full_name
-        ? { full_name: incident.investigator.full_name }
-        : incident.reporter?.full_name
-          ? { full_name: incident.reporter.full_name }
-          : null,
+      created_at: closedAt,
+      performed_by_user_id: null,
+      performed_by: null,
       details: {
         synthetic: true,
         source: 'baseline-timestamp',
@@ -283,41 +281,14 @@ function activityTitle(action: string) {
   return titleFromSnake(action)
 }
 
-function isStoreManagerLabel(value: string | null | undefined) {
-  if (typeof value !== 'string') return false
-  return /\s-\smanager$/i.test(value.trim())
-}
-
-function resolveActivityActorName(
-  activity: any,
-  userMap: Map<string, string | null>,
-  incidentActorOverrideName?: string | null
-) {
-  if (activity?.entity_type === 'incident' && isStoreManagerLabel(incidentActorOverrideName)) {
-    return incidentActorOverrideName!.trim()
-  }
-
-  const profileName = activity?.performed_by?.full_name
-  if (typeof profileName === 'string' && profileName.trim()) {
-    return profileName.trim()
-  }
-
-  const userId = activity?.performed_by_user_id
-  if (typeof userId === 'string') {
-    const mapped = userMap.get(userId)
-    if (mapped) return mapped
-  }
-
-  return 'System'
-}
-
 export default async function IncidentDetailPage({
   params,
 }: {
   params: { id: string }
 }) {
   await requireAuth()
-  const incident = await getIncident(params.id)
+  const [incident, profile] = await Promise.all([getIncident(params.id), getUserProfile()])
+  const canManage = can(profile?.role, 'manageIncidents')
 
   if (!incident) {
     notFound()
@@ -381,24 +352,24 @@ export default async function IncidentDetailPage({
   const personsObject = normalizeJsonObject(incident.persons_involved)
   const injuryObject = normalizeJsonObject(incident.injury_details)
   const reportedByLabel = pickString(personsObject, ['reported_by_label', 'reportedByLabel'])
-  const incidentActorOverrideName = isStoreManagerLabel(reportedByLabel) ? reportedByLabel : null
   const reportedByDisplay = reportedByLabel || incident.reporter?.full_name || 'Unknown'
 
   const personFirstName = pickString(personsObject, ['first_name', 'firstName', 'firstname', 'forename'])
   const personLastName = pickString(personsObject, ['last_name', 'lastName', 'lastname', 'surname'])
   const personFullName = pickString(personsObject, ['full_name', 'name', 'person_name'])
-  const personType = pickString(personsObject, ['type', 'person_type', 'personType'])
+  const personType = pickString(personsObject, ['type', 'person_type', 'personType', 'role'])
   const childInvolved = pickBoolean(personsObject, ['child_involved', 'childInvolved', 'is_child', 'minor'])
 
   const displayPersonName =
     [personFirstName, personLastName].filter(Boolean).join(' ') ||
     personFullName ||
-    incident.reporter?.full_name ||
-    'Unknown'
+    'Not recorded'
 
   const injuryRootCause =
     pickString(injuryObject, ['root_cause', 'rootCause', 'cause', 'main_cause']) ||
     'Not recorded'
+  const injuryDescription = pickString(injuryObject, ['description', 'injury_description'])
+  const witnessNotes = pickString(normalizeJsonObject(incident.witnesses), ['notes'])
   const injuryIncidentType = pickString(injuryObject, ['incident_type', 'incidentType', 'injury_type', 'type'])
   const firstAidAction =
     pickString(injuryObject, ['first_aid_action', 'firstAidAction', 'first_aid', 'firstAid']) ||
@@ -415,7 +386,7 @@ export default async function IncidentDetailPage({
     .filter(Boolean)
     .join(' - ')
 
-  const closureDate = incident.closed_at || incident.reported_at || incident.occurred_at
+  const closure = incidentClosure(incident)
   const recentActivity = activityLog.slice(0, 4)
 
   return (
@@ -439,7 +410,7 @@ export default async function IncidentDetailPage({
 
         {!isArchivedClosedIncident ? (
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <EditIncidentDialog incident={incident} />
+            {canManage && <EditIncidentDialog incident={incident} />}
             <Button
               variant="outline"
               size="sm"
@@ -451,11 +422,11 @@ export default async function IncidentDetailPage({
                 Print
               </Link>
             </Button>
-            <CloseIncidentButton
+            {canManage && <CloseIncidentButton
               incidentId={incident.id}
               incidentReference={incident.reference_no}
               currentStatus={incident.status}
-            />
+            />}
           </div>
         ) : null}
       </div>
@@ -463,19 +434,19 @@ export default async function IncidentDetailPage({
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4 md:gap-6">
         <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
           <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:mb-2 sm:text-xs">Current Status</p>
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-600 sm:mb-2 sm:text-xs">Current Status</p>
             <div className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 ${statusPillClass(incident.status)}`}>
               <span className="text-sm font-semibold">{titleFromSnake(incident.status)}</span>
             </div>
           </div>
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-50 text-slate-400 sm:h-10 sm:w-10">
-            <CheckCircle2 size={20} />
+            {closure ? <CheckCircle2 size={20} /> : <Activity size={20} />}
           </div>
         </div>
 
         <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
           <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:mb-2 sm:text-xs">Severity Level</p>
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-600 sm:mb-2 sm:text-xs">Severity Level</p>
             <div className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 ${severityPillClass(incident.severity)}`}>
               <span className="text-sm font-bold">{titleFromSnake(incident.severity)}</span>
             </div>
@@ -487,7 +458,7 @@ export default async function IncidentDetailPage({
 
         <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
           <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:text-xs">Location</p>
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-600 sm:text-xs">Location</p>
             <p className="text-sm font-bold text-slate-900 sm:text-base">
               {incident.fa_stores?.store_name || 'Unknown Store'}
             </p>
@@ -588,7 +559,7 @@ export default async function IncidentDetailPage({
                       <AlertTriangle size={18} />
                     </div>
                     <div>
-                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-400">Category</p>
+                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-600">Category</p>
                       <p className="font-medium text-slate-900">{titleFromSnake(incident.incident_category)}</p>
                     </div>
                   </div>
@@ -597,7 +568,7 @@ export default async function IncidentDetailPage({
                       <Calendar size={18} />
                     </div>
                     <div>
-                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-400">Occurred At</p>
+                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-600">Occurred At</p>
                       <p className="font-medium text-slate-900">{safeDateTime(incident.occurred_at)}</p>
                     </div>
                   </div>
@@ -606,7 +577,7 @@ export default async function IncidentDetailPage({
                       <Clock size={18} />
                     </div>
                     <div>
-                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-400">Reported At</p>
+                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-600">Reported At</p>
                       <p className="font-medium text-slate-900">{safeDateTime(incident.reported_at)}</p>
                     </div>
                   </div>
@@ -615,7 +586,7 @@ export default async function IncidentDetailPage({
                       <User size={18} />
                     </div>
                     <div>
-                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-400">Reported By</p>
+                      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-600">Reported By</p>
                       <p className="font-medium text-slate-900">{reportedByDisplay}</p>
                     </div>
                   </div>
@@ -656,6 +627,12 @@ export default async function IncidentDetailPage({
                     Injury Details
                   </h3>
                   <div className="space-y-3 sm:space-y-4">
+                    {canManage && injuryDescription && (
+                      <div>
+                        <p className="mb-1 text-xs text-slate-500">Injury or loss</p>
+                        <p className="whitespace-pre-wrap break-words text-sm text-slate-900">{injuryDescription}</p>
+                      </div>
+                    )}
                     <div>
                       <p className="mb-1 text-xs text-slate-500">Root Cause</p>
                       <p className="text-sm font-semibold text-slate-900">{injuryRootCause}</p>
@@ -670,35 +647,35 @@ export default async function IncidentDetailPage({
                       <p className="mb-1 text-xs text-slate-500">First Aid Action</p>
                       <p className="text-sm font-medium italic text-slate-600">{firstAidAction}</p>
                     </div>
+                    {canManage && witnessNotes && (
+                      <div>
+                        <p className="mb-1 text-xs text-slate-500">Witness accounts</p>
+                        <p className="whitespace-pre-wrap break-words text-sm text-slate-900">{witnessNotes}</p>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
             </div>
 
             <div className="space-y-3 sm:space-y-6 md:col-span-4">
-              <div className="relative overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50 p-3 shadow-sm sm:rounded-2xl sm:p-6">
-                <h3 className="mb-3 flex items-center gap-2 text-base font-bold text-emerald-900 sm:mb-4 sm:text-lg">
-                  <CheckCircle2 size={20} className="text-emerald-600" />
-                  Resolution & Closure
-                </h3>
-
-                <div className="relative z-10 space-y-3 sm:space-y-4">
+              {closure && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 shadow-sm sm:rounded-2xl sm:p-6">
+                  <h3 className="mb-3 flex items-center gap-2 text-base font-bold text-emerald-900 sm:text-lg">
+                    <CheckCircle2 size={20} aria-hidden="true" />
+                    Resolution and closure
+                  </h3>
                   <div className="rounded-lg border border-emerald-100 bg-white/60 p-3">
-                    <p className="mb-1 text-xs font-bold text-emerald-600">Case Closed On</p>
-                    <p className="text-sm font-medium text-emerald-900">{safeDateTime(closureDate)}</p>
-                  </div>
-
-                  <div className="flex items-start gap-2 border-t border-emerald-200/50 pt-3 text-xs text-emerald-700">
-                    <Activity size={14} className="mt-0.5 shrink-0" />
-                    <p>
-                      {incident.closure_summary ||
-                        (isArchivedClosedIncident
-                          ? 'Imported historical closure record.'
-                          : 'Closed through the incident workflow.')}
+                    <p className="mb-1 text-xs font-bold text-emerald-800">Case closed on</p>
+                    <p className="text-sm font-medium text-emerald-900">
+                      {closure.closedAt ? safeDateTime(closure.closedAt) : 'Date not recorded'}
                     </p>
                   </div>
+                  <p className="mt-3 whitespace-pre-wrap text-sm text-emerald-900 [overflow-wrap:anywhere]">
+                    {closure.summary || 'No closure summary recorded.'}
+                  </p>
                 </div>
-              </div>
+              )}
 
               <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
                 <h3 className="mb-3 flex items-center gap-2 font-bold text-slate-800 sm:mb-4">
@@ -706,7 +683,7 @@ export default async function IncidentDetailPage({
                   Assigned Investigator
                 </h3>
 
-                {!isArchivedClosedIncident && profiles && profiles.length > 0 ? (
+                {canManage && !isArchivedClosedIncident && profiles && profiles.length > 0 ? (
                   <AssignInvestigator
                     incidentId={incident.id}
                     currentInvestigatorId={incident.assigned_investigator_user_id}
@@ -730,7 +707,7 @@ export default async function IncidentDetailPage({
                     <p className="text-sm text-slate-500">No activity recorded yet.</p>
                   ) : (
                     recentActivity.map((activity: any, index: number) => {
-                      const actorName = resolveActivityActorName(activity, userMap, incidentActorOverrideName)
+                      const actorName = incidentActorName(activity, userMap, reportedByLabel)
                       return (
                         <div
                           key={activity.id || `${activity.action}-${index}`}
@@ -740,7 +717,7 @@ export default async function IncidentDetailPage({
                           <div>
                             <p className="font-medium text-slate-900">{activityTitle(activity.action)}</p>
                             <p className="mt-0.5 text-xs text-slate-500">{actorName}</p>
-                            <p className="mt-1 text-[10px] font-mono text-slate-400">
+                            <p className="mt-1 text-[10px] font-mono text-slate-600">
                               {safeDateTime(activity.created_at)}
                             </p>
                           </div>
@@ -756,19 +733,19 @@ export default async function IncidentDetailPage({
 
         {!isArchivedClosedIncident ? (
           <TabsContent value="investigation" className="m-0">
-            <IncidentInvestigation incident={incident} investigation={investigation} />
+            <IncidentInvestigation canManage={canManage} incident={incident} investigation={investigation} />
           </TabsContent>
         ) : null}
 
         {!isArchivedClosedIncident ? (
           <TabsContent value="actions" className="m-0">
-            <IncidentActions incidentId={params.id} actions={actions} profiles={profiles || []} />
+            <IncidentActions canManage={can(profile?.role, 'manageActions')} incidentId={params.id} actions={actions} profiles={profiles || []} />
           </TabsContent>
         ) : null}
 
         {!isArchivedClosedIncident ? (
           <TabsContent value="attachments" className="m-0">
-            <IncidentAttachments incidentId={params.id} attachments={attachments} />
+            <IncidentAttachments incidentId={params.id} attachments={attachments} canUpload={can(profile?.role, 'uploadEvidence')} />
           </TabsContent>
         ) : null}
 
@@ -776,7 +753,7 @@ export default async function IncidentDetailPage({
           <IncidentActivity
             activityLog={activityLog}
             userMap={userMap}
-            incidentActorOverrideName={incidentActorOverrideName}
+            incidentActorOverrideName={reportedByLabel}
           />
         </TabsContent>
       </Tabs>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canSeeNavItem, navItems } from '@/components/layout/nav-items'
-import { getMobileMoreItems, getMobileTabItems } from '@/components/layout/mobile-nav-config'
+import { documentHref, matchesNavigationPath } from './navigation-path'
+import { getMobilePageTitle, isPrimaryMobilePath, getMobileMoreItems, getMobileTabItems } from '@/components/layout/mobile-nav-config'
 
 describe('role-aware product navigation', () => {
   it('groups desktop destinations by operational work', () => {
@@ -70,5 +71,29 @@ describe('role-aware product navigation', () => {
     ])
     expect(getMobileMoreItems('client_admin').map(item => item.href)).toContain('/client-documents?kind=fra')
     expect(getMobileMoreItems('area_manager').map(item => item.href)).not.toContain('/client-calendar')
+  })
+})
+
+describe('current navigation item', () => {
+  it.each([
+    ['/client-documents', 'Audits', 'H&S Audits'],
+    ['/client-documents?kind=hs&store=example', 'Audits', 'H&S Audits'],
+    ['/client-documents?store=example&kind=fra#section', 'FRAs', 'Fire Risk Assessments'],
+    ['/client-documents/?kind=other', 'Audits', 'H&S Audits'],
+  ])('marks one type for %s', (path, label, title) => {
+    const selected = getMobileTabItems('area_manager').filter(item => matchesNavigationPath(path, item.href))
+    expect(selected.map(item => item.label)).toEqual([label])
+    expect(getMobilePageTitle(path)).toBe(title)
+    expect(isPrimaryMobilePath(path, 'client_admin')).toBe(label === 'Audits')
+  })
+
+  it('keeps the selected store only on document links and handles nested destinations', () => {
+    expect(documentHref('/client-documents?kind=fra', 'A&B')).toBe('/client-documents?kind=fra&store=A%26B')
+    expect(documentHref('/client-stores', 'A&B')).toBe('/client-stores')
+    expect(matchesNavigationPath('/stores/012', '/stores')).toBe(true)
+    expect(matchesNavigationPath('/stores-extra', '/stores')).toBe(false)
+    expect(matchesNavigationPath('/audit-lab/active', '/audit-lab/templates')).toBe(true)
+    expect(matchesNavigationPath('/admin/event-day', '/admin')).toBe(false)
+    expect(matchesNavigationPath('/admin/users', '/admin')).toBe(true)
   })
 })

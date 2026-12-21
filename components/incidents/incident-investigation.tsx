@@ -9,11 +9,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { InvestigationForm } from './investigation-form'
 
 interface IncidentInvestigationProps {
+  canManage: boolean
   incident: any
   investigation: any
 }
 
-export function IncidentInvestigation({ incident, investigation }: IncidentInvestigationProps) {
+export function IncidentInvestigation({ incident, investigation, canManage }: IncidentInvestigationProps) {
   const [open, setOpen] = useState(false)
 
   if (!investigation) {
@@ -21,17 +22,21 @@ export function IncidentInvestigation({ incident, investigation }: IncidentInves
       <Card>
         <CardContent className="pt-3 sm:pt-6">
           <p className="text-muted-foreground">No investigation has been created yet.</p>
-          <Button className="mt-3 w-full sm:mt-4 sm:w-auto" onClick={() => setOpen(true)}>
-            Create Investigation
-          </Button>
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create Investigation</DialogTitle>
-              </DialogHeader>
-              <InvestigationForm incidentId={incident.id} onSuccess={() => setOpen(false)} />
-            </DialogContent>
-          </Dialog>
+          {canManage && (
+            <>
+              <Button className="mt-3 w-full sm:mt-4 sm:w-auto" onClick={() => setOpen(true)}>
+                Create Investigation
+              </Button>
+              <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create Investigation</DialogTitle>
+                  </DialogHeader>
+                  <InvestigationForm incidentId={incident.id} onSuccess={() => setOpen(false)} />
+                </DialogContent>
+              </Dialog>
+            </>
+          )}
         </CardContent>
       </Card>
     )
@@ -100,15 +105,19 @@ export function IncidentInvestigation({ incident, investigation }: IncidentInves
             </div>
           )}
 
-          <Button className="w-full sm:w-auto" onClick={() => setOpen(true)}>Edit Investigation</Button>
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogContent className="max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>Edit Investigation</DialogTitle>
-              </DialogHeader>
-              <InvestigationForm incidentId={incident.id} investigation={investigation} onSuccess={() => setOpen(false)} />
-            </DialogContent>
-          </Dialog>
+          {canManage && (
+            <>
+              <Button className="w-full sm:w-auto" onClick={() => setOpen(true)}>Edit Investigation</Button>
+              <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="max-w-2xl">
+                  <DialogHeader>
+                    <DialogTitle>Edit Investigation</DialogTitle>
+                  </DialogHeader>
+                  <InvestigationForm incidentId={incident.id} investigation={investigation} onSuccess={() => setOpen(false)} />
+                </DialogContent>
+              </Dialog>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

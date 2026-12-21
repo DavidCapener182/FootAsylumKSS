@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CloudOff, FileCheck2, Loader2, ShieldAlert } from 'lucide-react'
 import { createIncident } from '@/app/actions/incidents'
-import { uploadAttachment } from '@/app/actions/attachments'
+import { prepareIncidentFile, uploadIncidentFile, type IncidentEvidence } from '@/lib/incidents/evidence'
 import { EvidenceUploader, PageHeader } from '@/components/product'
 import { OfflineStatus } from '@/components/offline/offline-status'
 import { useOfflineSync } from '@/components/offline/offline-sync-provider'
@@ -15,9 +15,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { createClient } from '@/lib/supabase/client'
 import { getOfflineDraft } from '@/lib/offline/indexed-db'
-import { compressEvidenceFiles } from '@/lib/offline/images'
 import { canSubmitFinalRecord } from '@/lib/offline/sync'
 import { shouldHideStore } from '@/lib/store-normalization'
+import { toLocalDateTimeInput } from '@/lib/incidents/local-time'
 import { incidentFormSchema, toCreateIncidentInput, type IncidentFormValues } from '@/lib/incidents/schema'
 
 type StoreOption = { id: string; store_name: string; store_code: string | null }
@@ -36,9 +36,9 @@ type SupportingDetails = {
   riddorFacts: Record<RiddorFact, boolean>
   confirmed: boolean
 }
-type DeviceDraft = { form: IncidentFormValues; supporting: SupportingDetails; evidence: File[] }
+type DeviceDraft = { form: IncidentFormValues; supporting: SupportingDetails; evidence: IncidentEvidence[] }
 
-const DRAFT_ID = 'incident-new-current-user'
+const LEGACY_DRAFT_ID = 'incident-new-current-user'
 const steps = ['Where and when', 'Incident type', 'Immediate danger', 'Person involved', 'Injury or loss', 'First aid', 'Witnesses', 'Evidence', 'RIDDOR screening', 'Review and submit'] as const
 const defaultSupporting: SupportingDetails = {
   immediateDanger: '', emergencyServices: '', personName: '', personRole: '', personContact: '',
@@ -46,23 +46,32 @@ const defaultSupporting: SupportingDetails = {
   riddorFacts: { death: false, specifiedInjury: false, overSevenDayAbsence: false, publicTakenToHospital: false, dangerousOccurrence: false },
 }
 
-export function GuidedIncidentForm() {
+export function GuidedIncidentForm({ userId }: { userId: string }) {
+  const draftId = `incident-new-${userId}`
   const router = useRouter()
   const searchParams = useSearchParams()
+  const preset = useRef(searchParams?.get('storeId')).current
   const [step, setStep] = useState(0)
   const [stores, setStores] = useState<StoreOption[]>([])
   const [supporting, setSupporting] = useState(defaultSupporting)
-  const [evidence, setEvidence] = useState<File[]>([])
+  const [evidence, setEvidence] = useState<IncidentEvidence[]>([])
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [draftMessage, setDraftMessage] = useState('Draft not yet saved')
   const [isPreparingEvidence, setIsPreparingEvidence] = useState(false)
-  const restored = useRef(false)
+  const [ready, setReady] = useState(false)
+  const [legacyDraft, setLegacyDraft] = useState(false)
+  const hadDeviceDraft = useRef(false)
+  const [savedId, setSavedId] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const posting = useRef(false)
+  const pendingSave = useRef(Promise.resolve())
   const { saveDraft, discardDraft, isOnline, isSyncing } = useOfflineSync()
   const form = useForm<IncidentFormValues>({
     resolver: zodResolver(incidentFormSchema),
-    defaultValues: { store_id: '', incident_category: 'other', severity: 'medium', summary: '', description: '', occurred_at: new Date().toISOString().slice(0, 16), riddor_reportable: '' },
+    defaultValues: { store_id: '', incident_category: 'other', severity: 'medium', summary: '', description: '', occurred_at: '', riddor_reportable: '' },
   })
-  const values = form.watch()
+  const values = useWatch({ control: form.control }) as IncidentFormValues
+  const edited = form.formState.isDirty || supporting !== defaultSupporting || evidence.length > 0
   const possibleRiddor = Object.values(supporting.riddorFacts).some(Boolean)
   const selectedStore = useMemo(() => stores.find((store) => store.id === values.store_id), [stores, values.store_id])
 
@@ -70,77 +79,135 @@ export function GuidedIncidentForm() {
     let cancelled = false
     async function load() {
       const supabase = createClient()
-      const [{ data }, draft] = await Promise.all([
+      const [{ data, error }, draft, previous] = await Promise.all([
         supabase.from('fa_stores').select('id, store_name, store_code').eq('is_active', true).order('store_name'),
-        getOfflineDraft<DeviceDraft>(DRAFT_ID).catch(() => null),
+        getOfflineDraft<DeviceDraft>(draftId).catch(() => null),
+        getOfflineDraft<DeviceDraft>(LEGACY_DRAFT_ID).catch(() => null),
       ])
       if (cancelled) return
-      setStores((data || []).filter((store) => !shouldHideStore(store)))
+      const available = (data || []).filter(store => !shouldHideStore(store))
+      setStores(available)
+      if (error) setSubmitError('Could not load stores. Check your connection and reload this page.')
+      // Older drafts have no owner. Keep them on the device without assigning
+      // another person's report to whoever signs in next.
+      setLegacyDraft(Boolean(previous?.payload?.form?.store_id || previous?.payload?.form?.summary))
       if (draft?.payload) {
+        hadDeviceDraft.current = true
         form.reset(draft.payload.form)
-        setSupporting(draft.payload.supporting)
+        setSupporting({ ...draft.payload.supporting, confirmed: false })
         setEvidence(Array.isArray(draft.payload.evidence) ? draft.payload.evidence : [])
-        setDraftMessage(`Recovered device draft from ${new Date(draft.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
+        setSavedId(draft.recordId || null)
+        setDraftMessage('Recovered your saved draft. Check the store and time before continuing.')
+      } else {
+        form.setValue('occurred_at', toLocalDateTimeInput(new Date()))
+        if (preset && available.some(store => store.id === preset)) form.setValue('store_id', preset)
       }
-      restored.current = true
+      setReady(true)
     }
-    void load()
-    return () => { cancelled = true }
-  }, [form])
-
-  useEffect(() => {
-    const preset = searchParams?.get('storeId')
-    if (preset && stores.some((store) => store.id === preset)) form.setValue('store_id', preset)
-  }, [form, searchParams, stores])
-
-  useEffect(() => {
-    if (!restored.current) return
-    const timeout = window.setTimeout(async () => {
-      try {
-        await saveDraft({ id: DRAFT_ID, kind: 'incident', payload: { form: values, supporting, evidence } })
-        setDraftMessage(`Saved on this device at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
-      } catch {
-        setDraftMessage('This browser could not save the device draft.')
+    void load().catch(() => {
+      if (!cancelled) {
+        setSubmitError('Could not load the incident form. Check your connection and reload this page.')
+        setReady(true)
       }
+    })
+    return () => { cancelled = true }
+  }, [draftId, form, preset])
+
+  useEffect(() => {
+    if (!ready || !edited || savedId || posting.current) return
+    const timeout = window.setTimeout(() => {
+      if (posting.current) return
+      pendingSave.current = pendingSave.current.then(async () => {
+        try {
+          await saveDraft({ id: draftId, kind: 'incident', payload: {
+            form: values, supporting: { ...supporting, confirmed: false }, evidence,
+          } })
+          hadDeviceDraft.current = true
+          setDraftMessage(`Saved on this device at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
+        } catch {
+          setDraftMessage('This browser could not save the device draft.')
+        }
+      })
     }, 600)
     return () => window.clearTimeout(timeout)
-  }, [evidence, saveDraft, supporting, values])
+  }, [draftId, edited, evidence, ready, saveDraft, savedId, supporting, values])
+
+  useEffect(() => {
+    if (step !== steps.length - 1 && supporting.confirmed) {
+      setSupporting(current => ({ ...current, confirmed: false }))
+    }
+  }, [step, supporting.confirmed])
 
   useEffect(() => {
     form.setValue('riddor_reportable', possibleRiddor ? 'yes' : 'no', { shouldValidate: true })
-  }, [form, possibleRiddor])
+  }, [form, possibleRiddor, ready])
 
   function update<Key extends keyof SupportingDetails>(key: Key, value: SupportingDetails[Key]) {
     setSupporting((current) => ({ ...current, [key]: value }))
   }
 
   async function selectEvidence(files: File[]) {
+    setSubmitError(null)
     setIsPreparingEvidence(true)
     try {
-      const preparedFiles = await compressEvidenceFiles(files)
+      const preparedFiles = await Promise.all(files.map(prepareIncidentFile))
       setEvidence((current) => [...current, ...preparedFiles])
-    }
-    finally { setIsPreparingEvidence(false) }
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Could not prepare those files. Try adding them one at a time.')
+    } finally { setIsPreparingEvidence(false) }
   }
 
   async function continueForward() {
     const fields: Array<Array<keyof IncidentFormValues>> = [
       ['store_id', 'occurred_at'], ['incident_category', 'severity', 'summary', 'description'], [], [], [], [], [], [], ['riddor_reportable'], [],
     ]
+    setSubmitError(null)
     if (fields[step].length === 0 || await form.trigger(fields[step])) setStep((current) => Math.min(steps.length - 1, current + 1))
   }
 
+  async function finishUploads(id: string, files: IncidentEvidence[]) {
+    setUploading(true)
+    setSubmitError(null)
+    let remaining = files
+    try {
+      // Save which report owns these files before each upload. Retrying a
+      // partial submission must never create a second incident.
+      while (remaining.length) {
+        await saveDraft({
+          id: draftId, kind: 'incident', recordId: id,
+          payload: { form: form.getValues(), supporting: { ...supporting, confirmed: false }, evidence: remaining },
+        }).then(() => { hadDeviceDraft.current = true }).catch(() => {
+          setDraftMessage('Device storage is unavailable. Keep this page open until all files are saved.')
+        })
+        await uploadIncidentFile(id, remaining[0])
+        remaining = remaining.slice(1)
+        setEvidence(remaining)
+      }
+      if (hadDeviceDraft.current) await discardDraft(draftId)
+      router.push(`/incidents/${id}`)
+    } catch {
+      setSubmitError(remaining.length
+        ? 'The incident is saved. Check your connection and retry the remaining files.'
+        : 'The incident is saved. Retry to clear the draft from this device.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const submit = form.handleSubmit(async (formValues) => {
+    if (posting.current || savedId || isPreparingEvidence || step !== steps.length - 1) return
     setSubmitError(null)
     if (!canSubmitFinalRecord(isOnline, isSyncing)) {
-      setSubmitError('This report is saved on this device. Reconnect before final submission so the platform can confirm the incident and evidence.')
+      setSubmitError('Reconnect and wait for saving to finish before submitting this report.')
       return
     }
     if (!supporting.confirmed) {
       setSubmitError('Confirm that the report is accurate before final submission.')
       return
     }
+    posting.current = true
     try {
+      await pendingSave.current
       const input = toCreateIncidentInput(formValues)
       const incident = await createIncident({
         ...input,
@@ -151,24 +218,48 @@ export function GuidedIncidentForm() {
           description: supporting.injuryDescription,
           first_aid: supporting.firstAid,
           lost_time_days: supporting.lostTimeDays ? Number(supporting.lostTimeDays) : null,
-          immediate_danger: supporting.immediateDanger === 'yes',
-          emergency_services_contacted: supporting.emergencyServices === 'yes',
+          immediate_danger: supporting.immediateDanger ? supporting.immediateDanger === 'yes' : null,
+          emergency_services_contacted: supporting.emergencyServices ? supporting.emergencyServices === 'yes' : null,
           riddor_screening_facts: supporting.riddorFacts,
         },
         witnesses: supporting.witnesses ? { notes: supporting.witnesses } : undefined,
       })
-      for (const file of evidence) await uploadAttachment('incident', incident.id, file)
-      await discardDraft(DRAFT_ID)
-      router.push(`/incidents/${incident.id}`)
+      setSavedId(incident.id)
+      await finishUploads(incident.id, evidence)
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Submission failed. Your device draft has been retained.')
+      posting.current = false
+      setSubmitError(error instanceof Error ? error.message : 'Submission failed. Check your connection and try again.')
     }
+  }, errors => {
+    setStep(errors.store_id || errors.occurred_at ? 0 : errors.riddor_reportable ? 8 : 1)
+    setSubmitError('Complete the highlighted fields before submitting.')
   })
+
+  if (!ready) return <p role="status" className="p-5 text-sm">Checking for a saved incident…</p>
+  if (savedId) {
+    return (
+      <section className="space-y-4 rounded-2xl bg-white p-5">
+        <h1 className="text-xl font-bold">Incident saved</h1>
+        {submitError ? <p role="alert">{submitError}</p> : <p role="status">{uploading ? 'Saving evidence…' : evidence.length ? 'Continue uploading your saved files.' : 'Opening the incident…'}</p>}
+        {draftMessage.startsWith('Device storage') && <p role="alert">{draftMessage}</p>}
+        {evidence.length > 0 && <p>{evidence.length} {evidence.length === 1 ? 'file' : 'files'} left to upload</p>}
+        {!uploading && (
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={!isOnline} onClick={() => void finishUploads(savedId, evidence)}>
+              {evidence.length ? 'Retry files' : 'Finish'}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => router.push(`/incidents/${savedId}`)}>View incident</Button>
+          </div>
+        )}
+      </section>
+    )
+  }
 
   return (
     <div className="workspace-incident-form space-y-3 sm:space-y-6">
       <PageHeader eyebrow="Field report" title="Report an incident" description="Record the facts now. An authorised manager reviews RIDDOR decisions and escalation." breadcrumbs={[{ label: 'Incidents', href: '/incidents' }, { label: 'New report' }]} className="workspace-intro-compact" />
       <OfflineStatus compact attentionOnly />
+      {legacyDraft && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">An older draft on this device has no account details. It has been kept separate from this report.</p>}
       {supporting.immediateDanger === 'yes' ? <EmergencyWarning /> : null}
       <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <StepNavigation step={step} setStep={setStep} />
@@ -178,7 +269,10 @@ export function GuidedIncidentForm() {
             <h2 className="mt-1 text-xl font-bold text-slate-950">{steps[step]}</h2>
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-lime-500" style={{ width: `${((step + 1) / steps.length) * 100}%` }} /></div>
           </header>
-          <form onSubmit={submit} className="space-y-5 p-4 sm:p-6">
+          <form onSubmit={event => {
+            if (step === steps.length - 1) void submit(event)
+            else event.preventDefault()
+          }} className="space-y-5 p-4 sm:p-6">
             {step === 0 ? <WhereWhen stores={stores} form={form} /> : null}
             {step === 1 ? <IncidentType form={form} /> : null}
             {step === 2 ? <div className="space-y-5"><Choice label="Is anyone in immediate danger now?" value={supporting.immediateDanger} onChange={(value) => update('immediateDanger', value)} /><Choice label="Were emergency services contacted?" value={supporting.emergencyServices} onChange={(value) => update('emergencyServices', value)} /><Info>This form does not replace emergency action or the duty-manager escalation process.</Info></div> : null}
@@ -194,7 +288,7 @@ export function GuidedIncidentForm() {
               <div className="flex items-center gap-2 text-xs text-slate-500">{!isOnline ? <CloudOff className="h-4 w-4 text-amber-600" /> : <FileCheck2 className="h-4 w-4 text-emerald-600" />}{draftMessage}</div>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" className="min-h-[46px]" onClick={() => step ? setStep(step - 1) : router.back()}>{step ? <><ArrowLeft className="mr-2 h-4 w-4" />Back</> : 'Cancel'}</Button>
-                {step < steps.length - 1 ? <Button type="button" className="min-h-[46px] bg-[#143457]" onClick={() => void continueForward()}>Continue<ArrowRight className="ml-2 h-4 w-4" /></Button> : <Button type="submit" className="min-h-[46px] bg-emerald-700" disabled={form.formState.isSubmitting || !isOnline || isSyncing}>{form.formState.isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Submitting</> : 'Confirm and submit'}</Button>}
+                {step < steps.length - 1 ? <Button key="continue" type="button" disabled={isPreparingEvidence} className="min-h-[46px] bg-[#143457]" onClick={() => void continueForward()}>Continue<ArrowRight className="ml-2 h-4 w-4" /></Button> : <Button key="submit" type="submit" className="min-h-[46px] bg-emerald-700" disabled={form.formState.isSubmitting || isPreparingEvidence || !isOnline || isSyncing}>{form.formState.isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Submitting</> : 'Confirm and submit'}</Button>}
               </div>
             </footer>
           </form>
@@ -216,6 +310,6 @@ function Choice({ label, value, onChange }: { label: string; value: YesNo; onCha
 function Info({ children }: { children: React.ReactNode }) { return <p className="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">{children}</p> }
 function TextInput({ label, value, onChange, placeholder, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; type?: string }) { return <label className="block text-sm font-semibold text-slate-900">{label}<Input className="mt-2" type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></label> }
 function TextArea({ label, value, onChange, hint }: { label: string; value: string; onChange: (value: string) => void; hint?: string }) { return <label className="block text-sm font-semibold text-slate-900">{label}<Textarea className="mt-2" rows={7} value={value} onChange={(event) => onChange(event.target.value)} />{hint ? <span className="mt-2 block text-xs font-normal leading-5 text-slate-500">{hint}</span> : null}</label> }
-function Evidence({ evidence, preparing, onFiles, onRemove }: { evidence: File[]; preparing: boolean; onFiles: (files: File[]) => void; onRemove: (index: number) => void }) { return <div className="space-y-4"><EvidenceUploader label={preparing ? 'Preparing photographs…' : 'Take photo or add evidence'} capture="environment" disabled={preparing} onFilesSelected={onFiles} hint="Large photographs are compressed on this device before upload. Evidence stays in the device draft until final submission." />{evidence.length ? <ul className="divide-y rounded-xl border">{evidence.map((file, index) => <li key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-3 p-3 text-sm"><span className="truncate font-medium">{file.name}</span><button type="button" onClick={() => onRemove(index)} className="min-h-[44px] px-2 text-xs font-bold text-red-700">Remove</button></li>)}</ul> : null}</div> }
+function Evidence({ evidence, preparing, onFiles, onRemove }: { evidence: IncidentEvidence[]; preparing: boolean; onFiles: (files: File[]) => void; onRemove: (index: number) => void }) { return <div className="space-y-4"><EvidenceUploader label={preparing ? 'Preparing photographs…' : 'Take photo or add evidence'} capture="environment" disabled={preparing} onFilesSelected={onFiles} hint="Photos are compressed on this device. Each file can be up to 4 MB. Files upload when you submit." />{evidence.length ? <ul className="divide-y rounded-xl border">{evidence.map((file, index) => <li key={file.id} className="flex items-center justify-between gap-3 p-3 text-sm"><span className="truncate font-medium">{file.name}</span><button type="button" onClick={() => onRemove(index)} className="min-h-[44px] px-2 text-xs font-bold text-red-700">Remove</button></li>)}</ul> : null}</div> }
 function Riddor({ facts, possible, update }: { facts: SupportingDetails['riddorFacts']; possible: boolean; update: (key: RiddorFact, checked: boolean) => void }) { const questions: Array<[RiddorFact, string]> = [['death', 'Did the incident result in a death?'], ['specifiedInjury', 'Was a specified serious injury reported?'], ['overSevenDayAbsence', 'Is a worker expected to be unable to perform normal duties for more than seven consecutive days?'], ['publicTakenToHospital', 'Was a member of the public taken directly to hospital for treatment?'], ['dangerousOccurrence', 'Was there a dangerous occurrence or reportable near miss?']]; return <div className="space-y-3">{questions.map(([key, label]) => <label key={key} className="flex min-h-[52px] cursor-pointer items-start gap-3 rounded-xl border p-3"><input type="checkbox" className="mt-1 h-5 w-5" checked={facts[key]} onChange={(event) => update(key, event.target.checked)} /><span className="text-sm font-medium leading-6">{label}</span></label>)}<div className={`rounded-xl border p-4 ${possible ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}><p className="font-bold">{possible ? 'Manager review required' : 'No factual trigger selected'}</p><p className="mt-1 text-sm leading-6">This is a factual screen, not the final legal determination. An authorised manager must confirm the outcome.</p></div></div> }
-function Review({ values, store, supporting, evidenceCount, onConfirm }: { values: IncidentFormValues; store?: StoreOption; supporting: SupportingDetails; evidenceCount: number; onConfirm: (checked: boolean) => void }) { const rows = [['Store', store?.store_name || 'Not selected'], ['Occurred', values.occurred_at ? new Date(values.occurred_at).toLocaleString() : 'Not entered'], ['Category', values.incident_category.replace(/_/g, ' ')], ['Severity', values.severity], ['Summary', values.summary || 'Not entered'], ['Evidence', `${evidenceCount} file${evidenceCount === 1 ? '' : 's'}`], ['Immediate danger', supporting.immediateDanger || 'Not answered'], ['RIDDOR', values.riddor_reportable === 'yes' ? 'Manager review required' : 'No current factual trigger']]; return <div className="space-y-4"><dl className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">{rows.map(([label, value]) => <div key={label}><dt className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</dt><dd className="mt-1 text-sm font-semibold capitalize text-slate-900">{value}</dd></div>)}</dl><label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-300 p-4"><input type="checkbox" className="mt-1 h-5 w-5" checked={supporting.confirmed} onChange={(event) => onConfirm(event.target.checked)} /><span className="text-sm font-medium leading-6">I confirm this report is accurate to the best of my knowledge and understand it will be submitted to the platform now.</span></label></div> }
+function Review({ values, store, supporting, evidenceCount, onConfirm }: { values: IncidentFormValues; store?: StoreOption; supporting: SupportingDetails; evidenceCount: number; onConfirm: (checked: boolean) => void }) { const rows = [['Store', store?.store_name || 'Not selected'], ['Occurred', values.occurred_at ? new Date(values.occurred_at).toLocaleString() : 'Not entered'], ['Category', values.incident_category.replace(/_/g, ' ')], ['Severity', values.severity], ['Summary', values.summary || 'Not entered'], ['Evidence', `${evidenceCount} file${evidenceCount === 1 ? '' : 's'}`], ['Immediate danger', supporting.immediateDanger || 'Not answered'], ['RIDDOR', values.riddor_reportable === 'yes' ? 'Manager review required' : 'No current factual trigger']]; return <div className="space-y-4"><dl className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">{rows.map(([label, value]) => <div key={label}><dt className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-slate-900">{value}</dd></div>)}</dl><label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-300 p-4"><input type="checkbox" className="mt-1 h-5 w-5" checked={supporting.confirmed} onChange={(event) => onConfirm(event.target.checked)} /><span className="text-sm font-medium leading-6">I confirm this report is accurate to the best of my knowledge and understand it will be submitted to the platform now.</span></label></div> }

@@ -224,7 +224,7 @@ export function BugTable() {
       <div className="flex flex-wrap gap-3">
         <div className="w-40">
           <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(0) }}>
-            <SelectTrigger><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by status"><SelectValue placeholder="Status" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="open">Open</SelectItem>
@@ -236,7 +236,7 @@ export function BugTable() {
         </div>
         <div className="w-40">
           <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(0) }}>
-            <SelectTrigger><SelectValue placeholder="Type" /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by type"><SelectValue placeholder="Type" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Types</SelectItem>
               <SelectItem value="bug">Bug</SelectItem>
@@ -247,7 +247,7 @@ export function BugTable() {
         </div>
         <div className="w-40">
           <Select value={priorityFilter} onValueChange={(v) => { setPriorityFilter(v); setPage(0) }}>
-            <SelectTrigger><SelectValue placeholder="Priority" /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by priority"><SelectValue placeholder="Priority" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Priorities</SelectItem>
               <SelectItem value="low">Low</SelectItem>

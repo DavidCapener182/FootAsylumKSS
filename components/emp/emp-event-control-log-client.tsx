@@ -1145,6 +1145,7 @@ export function EmpEventControlLogClient({ initialData }: { initialData: EmpEven
               />
             </label>
             <select
+              aria-label="Filter by priority"
               value={priorityFilter}
               onChange={(event) => setPriorityFilter(event.target.value as 'all' | EmpEventControlLogPriority)}
               className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900"
@@ -1155,6 +1156,7 @@ export function EmpEventControlLogClient({ initialData }: { initialData: EmpEven
               ))}
             </select>
             <select
+              aria-label="Filter by status"
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value as 'all' | EmpEventControlLogStatus)}
               className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900"

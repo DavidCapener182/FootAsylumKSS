@@ -2,7 +2,7 @@
 
 import type { RevisitAuditStore } from '@/lib/audit/revisit-follow-up'
 import { WorkspaceMetrics } from '@/components/product/workspace-metrics'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,6 +25,7 @@ import {
   MapPin,
   Navigation,
   Plus,
+  Search,
   Settings2,
   Sparkles,
   Store as StoreIcon,
@@ -38,7 +39,6 @@ import {
   completeRoute,
   deleteAllRouteOperationalItems,
   deleteAllRouteVisitTimes,
-  getRouteOperationalItems,
   rescheduleRoute,
   updateManagerHomeAddress,
   updateRoutePlannedDate,
@@ -46,12 +46,11 @@ import {
 import { format, isBefore, parseISO, startOfDay } from 'date-fns'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { RouteDirectionsModal } from './route-directions-modal'
-import { getReportingAreaDisplayName, MULTI_AREA_REGION } from '@/lib/areas'
+import { getReportingAreaDisplayName } from '@/lib/areas'
+import { groupPlannedRoutes, type RouteExtras } from '@/features/routes/planned-routes'
 import { getRouteStoreArea, getRouteAreaLabel } from '@/lib/route-reporting-areas'
 import { cn, getDisplayStoreCode } from '@/lib/utils'
 import { canCreateRoute as isRouteCreationReady, getRouteCreationBlocker } from '@/lib/route-creation-eligibility'
-import { auditPairLabel } from '@/lib/audit/cycles'
-import { hasOutstandingBooking } from '@/lib/route-planning-store-eligibility'
 import { availableForRoute, revisitInYear, validRouteDate } from '@/lib/route-planning-round'
 
 // Dynamically import the map component to avoid SSR issues
@@ -98,6 +97,7 @@ interface Profile {
 }
 
 interface RoutePlanningClientProps {
+  extras: RouteExtras | null
   year: number
   today: string
   initialData: {
@@ -106,17 +106,18 @@ interface RoutePlanningClientProps {
   }
 }
 
-function getPlannedRouteGroupKey(plannedDate: string, managerId: string | null | undefined): string {
-  return `${plannedDate || 'undated'}-${managerId || 'unassigned'}`
-}
-
-function getRouteRegion(stores: Store[]): string | null {
-  const uniqueRegions = Array.from(
-    new Set(stores.map((store) => store.region).filter((region): region is string => Boolean(region)))
+function ExtraStops({ items }: { items?: RouteExtras[string] }) {
+  if (!items?.length) return null
+  return (
+    <ul aria-label="Extra stops" className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-sm text-slate-700">
+      {items.map((item, index) => (
+        <li key={index} className="flex items-start gap-2">
+          <time className="shrink-0 font-semibold tabular-nums">{item.start_time}</time>
+          <span className="break-words [overflow-wrap:anywhere]">{item.title}</span>
+        </li>
+      ))}
+    </ul>
   )
-  if (uniqueRegions.length === 1) return uniqueRegions[0]
-  if (uniqueRegions.length > 1) return MULTI_AREA_REGION
-  return null
 }
 
 function getTodayDateInputValue(): string {
@@ -157,23 +158,20 @@ function getRouteManagerDisplayName(fullName: string | null): string {
   return routeManagerDisplayNames[name?.toLowerCase() || ''] || name || 'Unknown'
 }
 
-export function RoutePlanningClient({ initialData, year, today }: RoutePlanningClientProps) {
+export function RoutePlanningClient({ initialData, year, today, extras }: RoutePlanningClientProps) {
   const router = useRouter()
   const currentYear = Number(today.slice(0, 4))
   const firstDate = year === currentYear ? today : `${year}-01-01`
   const [stores, setStores] = useState(initialData.stores)
-  const [profiles] = useState(initialData.profiles)
+  const profiles = initialData.profiles
   
   // Update stores when initialData changes (after router.refresh())
   useEffect(() => {
     setStores(initialData.stores)
   }, [initialData])
-  const [selectedManager, setSelectedManager] = useState<string | undefined>(undefined)
-  const [selectedDate, setSelectedDate] = useState<string>('')
   const [loading, setLoading] = useState<Record<string, boolean>>({})
-  const [selectedStores, setSelectedStores] = useState<Set<string>>(new Set())
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const [storeToDelete, setStoreToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [routeToDelete, setRouteToDelete] = useState<{ key: string; ids: string[]; name: string } | null>(null)
   const [overdueRouteKey, setOverdueRouteKey] = useState<string | null>(null)
   const [dismissedOverdueRouteKeys, setDismissedOverdueRouteKeys] = useState<Set<string>>(new Set())
   const [overdueRouteNewDate, setOverdueRouteNewDate] = useState<string>('')
@@ -196,6 +194,8 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
   const [routeValidationHint, setRouteValidationHint] = useState<string | null>(null)
   const [isCreatingRoute, setIsCreatingRoute] = useState(false)
   const [isOptimizing, setIsOptimizing] = useState(false)
+  const bookingSearch = useRef<HTMLInputElement>(null)
+  const [bookingQuery, setBookingQuery] = useState('')
   const [editingRouteGroup, setEditingRouteGroup] = useState<string | null>(null)
   const [selectedRouteForDirections, setSelectedRouteForDirections] = useState<{
     stores: Store[]
@@ -207,8 +207,6 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
   } | null>(null)
   // Track store order for each route group
   const [routeStoreOrder, setRouteStoreOrder] = useState<Record<string, string[]>>({})
-  // Track operational items for each route group
-  const [routeOperationalItems, setRouteOperationalItems] = useState<Record<string, Array<{ title: string; start_time: string }>>>({})
 
   useEffect(() => {
     if (routeSelectedStores.size <= routeStopLimit) return
@@ -218,8 +216,8 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
 
   // Get selected manager's home location
   const managerHome = useMemo(() => {
-    if (!selectedManager) return null
-    const manager = profiles.find(p => p.id === selectedManager)
+    if (!routeManager) return null
+    const manager = profiles.find(p => p.id === routeManager)
     if (!manager || !manager.home_latitude || !manager.home_longitude) return null
     // Convert string coordinates to numbers
     const lat = typeof manager.home_latitude === 'string' 
@@ -236,7 +234,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
       longitude: lng,
       address: manager.home_address || 'Manager Home',
     }
-  }, [selectedManager, profiles])
+  }, [routeManager, profiles])
 
   // Get unique areas for filter
   const uniqueAreas = useMemo<string[]>(() => {
@@ -311,32 +309,9 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
 
   // Get stores with planned dates, grouped by manager + planned date.
   const plannedRoutes = useMemo(() => {
-    const storesWithPlannedDates = stores.filter(s => s.compliance_audit_2_planned_date?.startsWith(`${year}-`) && hasOutstandingBooking(s))
-    
-    // Group by planned date + manager to support mixed-area routes in one plan.
-    const grouped = storesWithPlannedDates.reduce((acc, store) => {
-      const plannedDate = store.compliance_audit_2_planned_date || ''
-      const key = getPlannedRouteGroupKey(plannedDate, store.compliance_audit_2_assigned_manager_user_id)
-      if (!acc[key]) {
-        acc[key] = {
-          plannedDate,
-          managerId: store.compliance_audit_2_assigned_manager_user_id || null,
-          assignedManager: store.assigned_manager,
-          stores: []
-        }
-      }
-      acc[key].stores.push(store)
-      return acc
-    }, {} as Record<string, {
-      plannedDate: string
-      managerId: string | null
-      assignedManager: any
-      stores: Store[]
-    }>)
-
-    // Convert to array and sort by date, then apply custom ordering
-    return Object.entries(grouped).map(([key, group]) => {
-      const region = getRouteRegion(group.stores)
+    return groupPlannedRoutes(stores, year).map(route => {
+      const group = { ...route, assignedManager: route.stores[0].assigned_manager ?? null }
+      const key = route._groupKey
       // If we have a custom order for this route, apply it
       if (routeStoreOrder[key] && routeStoreOrder[key].length === group.stores.length) {
         const orderedStores = routeStoreOrder[key]
@@ -347,8 +322,6 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
         const remainingStores = group.stores.filter(s => !orderedIds.has(s.id))
         return {
           ...group,
-          region,
-          _groupKey: key, // Store the stable key
           stores: [...orderedStores, ...remainingStores]
         }
       }
@@ -363,8 +336,6 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
       })
       return {
         ...group,
-        region,
-        _groupKey: key, // Store the stable key
         stores: sortedStores
       }
     }).sort((a, b) => {
@@ -373,6 +344,24 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
       return dateA.localeCompare(dateB)
     })
   }, [stores, routeStoreOrder, year])
+
+  // Search the whole route so finding a store never hides other stops from
+  // someone about to change the date or remove a booking.
+  const search = bookingQuery.trim().toLowerCase()
+  const matchingRoutes = useMemo(() => {
+    if (!search) return plannedRoutes
+    const words = search.split(/\s+/)
+    return plannedRoutes.filter(group => {
+      const fields = [
+        group.assignedManager?.full_name, getRouteAreaLabel(group.stores), group.plannedDate,
+        formatPlannedRouteDate(group.plannedDate), formatPlannedRouteDate(group.plannedDate, 'd MMMM yyyy'),
+        ...group.stores.flatMap(store => [
+          store.store_name, store.store_code, store.postcode, store.postcode?.replace(/\s/g, ''),
+        ]),
+      ].join(' ').toLowerCase()
+      return words.every(word => fields.includes(word))
+    })
+  }, [plannedRoutes, search])
 
   const overdueRoutes = useMemo(
     () => plannedRoutes.filter((group) => isPlannedRoutePast(group.plannedDate)),
@@ -385,7 +374,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
     if (overdueRouteKey) {
       return (
         overdueRoutes.find((group) => {
-          const groupKey = (group as any)._groupKey || getPlannedRouteGroupKey(group.plannedDate, group.managerId)
+          const groupKey = group._groupKey
           return groupKey === overdueRouteKey
         }) || null
       )
@@ -393,20 +382,19 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
 
     return (
       overdueRoutes.find((group) => {
-        const groupKey = (group as any)._groupKey || getPlannedRouteGroupKey(group.plannedDate, group.managerId)
+        const groupKey = group._groupKey
         return !dismissedOverdueRouteKeys.has(groupKey)
       }) || null
     )
   }, [dismissedOverdueRouteKeys, isOverdueReviewPaused, overdueRouteKey, overdueRoutes])
 
   const activeOverdueRouteKey = activeOverdueRoute
-    ? (activeOverdueRoute as any)._groupKey ||
-      getPlannedRouteGroupKey(activeOverdueRoute.plannedDate, activeOverdueRoute.managerId)
+    ? activeOverdueRoute._groupKey
     : null
 
   useEffect(() => {
     if (overdueRouteKey && !overdueRoutes.some((group) => {
-      const groupKey = (group as any)._groupKey || getPlannedRouteGroupKey(group.plannedDate, group.managerId)
+      const groupKey = group._groupKey
       return groupKey === overdueRouteKey
     })) {
       setOverdueRouteKey(null)
@@ -422,114 +410,36 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
     setOverdueRouteNewDate(getTodayDateInputValue())
   }, [activeOverdueRouteKey])
 
-  const handleDateChange = async (storeId: string, date: string) => {
-    setLoading({ ...loading, [storeId]: true })
-    try {
-      await updateRoutePlannedDate(storeId, date || null)
-      router.refresh()
-    } catch (error) {
-      console.error('Error updating planned date:', error)
-    } finally {
-      setLoading({ ...loading, [storeId]: false })
-    }
-  }
-
-  const handleDeleteRoute = (storeId: string, storeName: string) => {
-    setStoreToDelete({ id: storeId, name: storeName })
-    setDeleteConfirmOpen(true)
-  }
-
-  const handleDeleteRouteGroup = (group: { stores: Store[] }) => {
-    const storeNames = group.stores.map(s => s.store_name).join(', ')
-    setStoreToDelete({ id: group.stores[0].id, name: storeNames })
+  const handleDeleteRouteGroup = (group: (typeof plannedRoutes)[number]) => {
+    setRouteToDelete({
+      key: group._groupKey,
+      ids: group.stores.map(store => store.id),
+      name: group.stores.map(store => store.store_name).join(', '),
+    })
     setDeleteConfirmOpen(true)
   }
 
   const handleRemoveStoreFromRoute = async (storeId: string) => {
     setLoading({ ...loading, [storeId]: true })
     try {
-      await updateRoutePlannedDate(storeId, null)
-      router.refresh()
+      const result = await updateRoutePlannedDate(storeId, null)
+      if (result.error) throw new Error(result.error)
     } catch (error) {
       console.error('Error removing store from route:', error)
-      alert('Error removing store from route. Please try again.')
+      router.refresh()
+      alert('Couldn’t confirm the change. Check the route before removing this store again.')
     } finally {
       setLoading({ ...loading, [storeId]: false })
     }
   }
 
-  // Initialize routeStoreOrder from database route_sequence on mount
-  useEffect(() => {
-    const storesWithPlannedDates = stores.filter(s => hasOutstandingBooking(s))
-    
-    if (storesWithPlannedDates.length === 0) {
-      setRouteStoreOrder({})
-      return
-    }
-    
-    // Group by planned date + manager to match planned route cards.
-    const grouped = storesWithPlannedDates.reduce((acc, store) => {
-      const key = getPlannedRouteGroupKey(
-        store.compliance_audit_2_planned_date || '',
-        store.compliance_audit_2_assigned_manager_user_id
-      )
-      if (!acc[key]) {
-        acc[key] = []
-      }
-      acc[key].push(store)
-      return acc
-    }, {} as Record<string, Store[]>)
-
-    // Build routeStoreOrder from database route_sequence
-    const initialOrder: Record<string, string[]> = {}
-    Object.entries(grouped).forEach(([key, groupStores]) => {
-      // Sort by route_sequence if available, otherwise keep original order
-      const sorted = [...groupStores].sort((a, b) => {
-        if (a.route_sequence !== null && b.route_sequence !== null) {
-          return a.route_sequence - b.route_sequence
-        }
-        if (a.route_sequence !== null) return -1
-        if (b.route_sequence !== null) return 1
-        return 0
-      })
-      initialOrder[key] = sorted.map(s => s.id)
-    })
-
-    // Always update from database on mount/refresh
-    setRouteStoreOrder(initialOrder)
-  }, [stores])
-
-  // Load operational items for each planned route
-  useEffect(() => {
-    const loadOperationalItems = async () => {
-      const itemsMap: Record<string, Array<{ title: string; start_time: string }>> = {}
-      
-      for (const group of plannedRoutes) {
-        if (!group.managerId || !group.plannedDate) continue
-        
-        const groupKey = (group as any)._groupKey || getPlannedRouteGroupKey(group.plannedDate, group.managerId)
-        
-        try {
-          const { data, error } = await getRouteOperationalItems(group.managerId, group.plannedDate, group.region)
-          if (!error && data) {
-            itemsMap[groupKey] = data.map(item => ({ title: item.title, start_time: item.start_time }))
-          }
-        } catch (error) {
-          console.error('Error loading operational items for route:', error)
-        }
-      }
-      
-      setRouteOperationalItems(itemsMap)
-    }
-    
-    if (plannedRoutes.length > 0) {
-      loadOperationalItems()
-    }
-  }, [plannedRoutes])
+  // Only keep a temporary order while a change is saving. The refreshed
+  // groups above already sort by the stored sequence.
+  useEffect(() => { setRouteStoreOrder({}) }, [stores])
 
   const handleReorderStore = async (groupKey: string, storeId: string, direction: 'up' | 'down') => {
     const group = plannedRoutes.find((g) => {
-      const key = (g as any)._groupKey || getPlannedRouteGroupKey(g.plannedDate, g.managerId)
+      const key = g._groupKey
       return key === groupKey
     })
     
@@ -556,8 +466,8 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
     // Save to database
     try {
       const { updateRouteSequence } = await import('@/app/actions/route-planning')
-      await updateRouteSequence(newOrder, groupKey)
-      router.refresh()
+      const result = await updateRouteSequence(newOrder, groupKey)
+      if (result.error) throw new Error(result.error)
     } catch (error) {
       console.error('Error saving route order:', error)
       // Revert on error
@@ -565,7 +475,9 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
         ...routeStoreOrder,
         [groupKey]: currentOrder
       })
-      alert('Error saving route order. Please try again.')
+      router.refresh()
+      alert('Couldn’t save the full route order. Check the stops before trying again.')
+      return
     }
 
     // Update the selected route directions if it's currently open for this group
@@ -581,77 +493,40 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
   }
 
   const confirmDeleteRoute = async () => {
-    if (!storeToDelete) return
-    
+    if (!routeToDelete) return
     setDeleteConfirmOpen(false)
-    
+    setRouteToDelete(null)
+    const group = plannedRoutes.find(route => route._groupKey === routeToDelete.key)
+    if (!group || group.stores.length !== routeToDelete.ids.length ||
+      !group.stores.every(store => routeToDelete.ids.includes(store.id))) {
+      alert('This route has changed. Check the stops before deleting it.')
+      return
+    }
+
+    const markBusy = (busy: boolean) => setLoading(current => ({
+      ...current, ...Object.fromEntries(routeToDelete.ids.map(id => [id, busy])),
+    }))
+    markBusy(true)
     try {
-      // Find the route group that contains this store
-      const routeGroup = plannedRoutes.find(group => 
-        group.stores.some(s => s.id === storeToDelete.id)
-      )
-      
-      if (routeGroup) {
-        // Delete all stores in the group
-        setLoading({ ...loading, ...Object.fromEntries(routeGroup.stores.map(s => [s.id, true])) })
-        await Promise.all(
-          routeGroup.stores.map(store => updateRoutePlannedDate(store.id, null))
-        )
-        
-        // Delete all saved visit times and operational items for this route
-        if (routeGroup.managerId && routeGroup.plannedDate) {
-          await Promise.all([
-            deleteAllRouteVisitTimes(routeGroup.managerId, routeGroup.plannedDate, routeGroup.region),
-            deleteAllRouteOperationalItems(routeGroup.managerId, routeGroup.plannedDate, routeGroup.region)
-          ])
-        }
-        
-        setLoading({ ...loading, ...Object.fromEntries(routeGroup.stores.map(s => [s.id, false])) })
-      } else {
-        // Fallback: delete just the one store
-        setLoading({ ...loading, [storeToDelete.id]: true })
-        await updateRoutePlannedDate(storeToDelete.id, null)
-        setLoading({ ...loading, [storeToDelete.id]: false })
+      const changes = await Promise.all(routeToDelete.ids.map(id => updateRoutePlannedDate(id, null)))
+      if (changes.some(result => result.error)) {
+        alert('Some stops could not be removed. The saved times and breaks have been kept. Check Planned Routes.')
+        return
       }
-      
-      setStoreToDelete(null)
-      router.refresh()
-    } catch (error) {
-      console.error('Error deleting route:', error)
-      setStoreToDelete(null)
-    }
-  }
-
-  const handleManagerSelect = (managerId: string) => {
-    setSelectedManager(managerId)
-  }
-
-  const handleStoreSelect = (storeId: string) => {
-    const newSelected = new Set(selectedStores)
-    if (newSelected.has(storeId)) {
-      newSelected.delete(storeId)
-    } else {
-      newSelected.add(storeId)
-    }
-    setSelectedStores(newSelected)
-  }
-
-  const handleBulkDateAssign = async () => {
-    if (!selectedDate || selectedStores.size === 0) return
-    
-    setLoading({ bulk: true })
-    try {
-      await Promise.all(
-        Array.from(selectedStores).map(storeId =>
-          updateRoutePlannedDate(storeId, selectedDate)
-        )
-      )
-      setSelectedStores(new Set())
-      router.refresh()
-    } catch (error) {
-      console.error('Error bulk updating dates:', error)
+      if (group.managerId) {
+        const cleanup = await Promise.all([
+          deleteAllRouteVisitTimes(group.managerId, group.plannedDate, group.region),
+          deleteAllRouteOperationalItems(group.managerId, group.plannedDate, group.region),
+        ])
+        if (cleanup.some(result => result.error)) {
+          alert('The visits were removed. Some extra stops or times could not be cleared.')
+        }
+      }
+    } catch {
+      alert('Couldn’t confirm the change. Check Planned Routes before trying again.')
     } finally {
-      setLoading({ bulk: false })
+      markBusy(false)
+      router.refresh()
     }
   }
 
@@ -820,14 +695,15 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
       const result = await bookRoute([...routeSelectedStores], routeManager, checkedDate)
       if (result.error) {
         setRouteValidationHint(result.error)
+        router.refresh()
       } else {
         setRouteSelectedStores(new Set())
+        setBookingQuery('')
         setRouteManager('')
         setRouteDate('')
         setOptimizationSummary(null)
         setRouteValidationHint(null)
       }
-      router.refresh()
     } catch {
       setRouteValidationHint('Couldn’t confirm the booking. Check Planned Routes before trying again.')
       router.refresh()
@@ -883,6 +759,11 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
     newDate: string
   ) => {
     if (!newDate || newDate === group.plannedDate) return
+    if (newDate < today || newDate > `${currentYear + 1}-12-31`) {
+      setEditingRouteGroup(null)
+      alert(`Choose a date from today to 31 December ${currentYear + 1}.`)
+      return
+    }
 
     setLoading((current) => ({ ...current, [group.stores[0].id]: true }))
     try {
@@ -896,7 +777,9 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
       router.refresh()
     } catch (error) {
       console.error('Error updating route date:', error)
-      alert('Error updating route date. Please try again.')
+      setEditingRouteGroup(null)
+      router.refresh()
+      alert('Couldn’t confirm the date for every store. Check Planned Routes before trying again.')
     } finally {
       setLoading((current) => ({ ...current, [group.stores[0].id]: false }))
     }
@@ -1040,28 +923,42 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
           <div className="mb-3 flex flex-col items-start justify-between gap-3 sm:mb-5 md:flex-row md:items-center">
             <div>
               <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-lime-700 md:text-xs">
-                <Navigation size={14} /> {auditPairLabel(year)}
+                <Navigation size={14} /> {year} · First and second visits
               </div>
               <h1 className="workspace-title mb-1 text-xl font-bold tracking-tight text-slate-950 sm:text-3xl">Route Planning</h1>
               <p className="hidden max-w-2xl text-sm leading-6 text-slate-500 sm:block">
-                Choose a date and stores to plan a visit. Stores already booked are listed under Planned Routes.
+                Choose a date and stores, or find a visit already booked by any manager.
               </p>
             </div>
 
-            <nav aria-label="Planning year" className="flex w-full shrink-0 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 md:w-auto">
-              {[currentYear, currentYear+1].map(option => (
-                <Link key={option} href={`/route-planning?year=${option}`} scroll={false}
-                  aria-current={year === option ? 'page' : undefined}
-                  className={cn('inline-flex min-h-11 flex-1 items-center justify-center rounded-lg px-6 font-bold', year === option ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-white')}>
-                  {option}
-                </Link>
-              ))}
-            </nav>
+            <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row md:w-auto md:flex-col xl:flex-row">
+              <nav aria-label="Planning year" className="flex min-w-0 flex-1 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 md:w-auto">
+                {[currentYear, currentYear+1].map(option => (
+                  <Link key={option} href={`/route-planning?year=${option}`} scroll={false}
+                    aria-current={year === option ? 'page' : undefined}
+                    className={cn('inline-flex min-h-11 flex-1 items-center justify-center rounded-lg px-6 font-bold', year === option ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-white')}>
+                    {option}
+                  </Link>
+                ))}
+              </nav>
+              {plannedRouteCount > 0 && (
+                <Button
+                  type="button"
+                  className="min-h-11 shrink-0 bg-[#202922] text-white hover:bg-[#324539]"
+                  onClick={() => {
+                    bookingSearch.current?.focus({ preventScroll: true })
+                    bookingSearch.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+                  }}
+                >
+                  <Search className="mr-2 h-4 w-4" />Find a booking
+                </Button>
+              )}
+            </div>
           </div>
 
           <WorkspaceMetrics label="Route overview" items={[
             { label: 'Available stores', value: availableStoreCount, detail: `Ready to book in ${year}` },
-            { label: 'Planned routes', value: plannedRouteCount, detail: 'Date and manager route groups' },
+            { label: 'Planned routes', value: plannedRouteCount, detail: 'One per manager per day' },
             { label: 'Planned stores', value: plannedStoreCount },
             { label: 'Managers', value: managerCount },
           ]} />
@@ -1448,22 +1345,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
           >
             <MapComponent
               stores={storesWithLocations}
-              managerHome={routeManager ? (() => {
-                const manager = profiles.find(p => p.id === routeManager)
-                if (!manager || !manager.home_latitude || !manager.home_longitude) return null
-                const lat = typeof manager.home_latitude === 'string'
-                  ? parseFloat(manager.home_latitude)
-                  : manager.home_latitude
-                const lng = typeof manager.home_longitude === 'string'
-                  ? parseFloat(manager.home_longitude)
-                  : manager.home_longitude
-                if (isNaN(lat) || isNaN(lng)) return null
-                return {
-                  latitude: lat,
-                  longitude: lng,
-                  address: manager.home_address || 'Manager Home',
-                }
-              })() : managerHome}
+              managerHome={managerHome}
               selectedStores={routeSelectedStores}
               onStoreSelect={handleRouteStoreToggle}
               filteredArea={routeArea}
@@ -1488,22 +1370,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
           <div className="relative h-full w-full overflow-hidden rounded-xl border border-slate-200" style={{ zIndex: 0 }}>
             <MapComponent
               stores={storesWithLocations}
-              managerHome={routeManager ? (() => {
-                const manager = profiles.find(p => p.id === routeManager)
-                if (!manager || !manager.home_latitude || !manager.home_longitude) return null
-                const lat = typeof manager.home_latitude === 'string'
-                  ? parseFloat(manager.home_latitude)
-                  : manager.home_latitude
-                const lng = typeof manager.home_longitude === 'string'
-                  ? parseFloat(manager.home_longitude)
-                  : manager.home_longitude
-                if (isNaN(lat) || isNaN(lng)) return null
-                return {
-                  latitude: lat,
-                  longitude: lng,
-                  address: manager.home_address || 'Manager Home',
-                }
-              })() : managerHome}
+              managerHome={managerHome}
               selectedStores={routeSelectedStores}
               onStoreSelect={handleRouteStoreToggle}
               filteredArea={routeArea}
@@ -1518,12 +1385,41 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
           <CardTitle className="text-lg flex items-center gap-2 text-slate-800">
             <Calendar className="h-5 w-5 text-blue-500" />
             Planned Routes
-            <span className="ml-auto rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {plannedRouteCount} routes
+            <span role="status" className="ml-auto shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+              {search ? `${matchingRoutes.length} of ` : ''}{plannedRouteCount} {plannedRouteCount === 1 ? 'route' : 'routes'}
             </span>
           </CardTitle>
+          {plannedRouteCount > 0 && (
+            <div className="relative mt-3">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
+              <Input
+                ref={bookingSearch}
+                aria-label="Search planned routes"
+                placeholder="Store, code, manager or date"
+                autoComplete="off"
+                value={bookingQuery}
+                onChange={event => setBookingQuery(event.target.value)}
+                className="min-h-11 w-full scroll-mt-[calc(var(--mobile-header-height,5rem)+4rem)] bg-white pl-9 pr-11 text-base sm:text-sm md:scroll-mt-16"
+              />
+              {bookingQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear booking search"
+                  className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-slate-700"
+                  onClick={() => { setBookingQuery(''); bookingSearch.current?.focus() }}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
         </CardHeader>
         <CardContent className="p-3 sm:p-4 md:p-6">
+          {extras === null && (
+            <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+              Your store visits are shown. Reload to see breaks and other stops.
+            </p>
+          )}
           {plannedRoutes.length === 0 ? (
             <div className="rounded-xl border-2 border-dashed border-slate-100 bg-slate-50/50 py-12 text-center">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
@@ -1531,16 +1427,16 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
               </div>
               <p className="mb-1 text-sm font-bold text-slate-600">No routes planned yet.</p>
               <p className="mx-auto max-w-[220px] text-xs text-slate-400">
-                Use the Route Builder to optimize and schedule your first trip.
+                Choose a manager, a date and the stores to visit.
               </p>
             </div>
+          ) : !matchingRoutes.length ? (
+            <p className="py-6 text-center text-sm text-slate-700">No matching bookings in {year}. Try a different name or date.</p>
           ) : (
             <>
               <div className="space-y-2.5 min-[1850px]:hidden">
-                {plannedRoutes.map((group) => {
-                  const groupKey =
-                    (group as any)._groupKey ||
-                    getPlannedRouteGroupKey(group.plannedDate, group.managerId)
+                {matchingRoutes.map((group) => {
+                  const groupKey = group._groupKey
                   const isEditing = editingRouteGroup === groupKey
                   const isRouteOverdue = isPlannedRoutePast(group.plannedDate)
 
@@ -1586,18 +1482,18 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
                           {isEditing ? (
                             <Input
                               type="date"
-                              defaultValue={group.plannedDate || ''}
-                              onBlur={(e) => void updateRouteDateForGroup(group, e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  void updateRouteDateForGroup(
-                                    group,
-                                    (e.target as HTMLInputElement).value
-                                  )
-                                }
+                              aria-label="Planned date"
+                              defaultValue={group.plannedDate}
+                              min={today}
+                              max={`${currentYear + 1}-12-31`}
+                              onBlur={e => {
+                                if (!e.currentTarget.value) e.currentTarget.value = group.plannedDate
+                                else void updateRouteDateForGroup(group, e.currentTarget.value)
+                              }}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') e.currentTarget.blur()
                               }}
                               className="h-11 min-h-[44px] w-[170px] rounded-[14px] text-sm"
-                              min={new Date().toISOString().split('T')[0]}
                             />
                           ) : (
                             <button
@@ -1613,7 +1509,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
                         </div>
                       </div>
 
-                      <details className="mt-4 space-y-2" open={isEditing}>
+                      <details className="mt-4 space-y-2" open={isEditing || Boolean(search)}>
                         <summary className="cursor-pointer list-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                           Route stops ({group.stores.length})
                         </summary>
@@ -1688,21 +1584,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
                         })}
                       </details>
 
-                      {routeOperationalItems[groupKey] && routeOperationalItems[groupKey].length > 0 && (
-                        <div className="mt-4 rounded-[18px] border border-slate-200 bg-white p-3">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            Visit Times
-                          </p>
-                          <div className="mt-2 space-y-1.5">
-                            {routeOperationalItems[groupKey].map((item, idx) => (
-                              <div key={idx} className="flex items-start gap-2 text-sm text-slate-600">
-                                <span className="font-medium text-purple-600">{item.start_time}</span>
-                                <span>{item.title}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      <ExtraStops items={extras?.[groupKey]} />
 
                       <div className="mt-4 flex flex-wrap gap-2">
                         {isRouteOverdue ? (
@@ -1768,8 +1650,8 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {plannedRoutes.map((group) => {
-                      const groupKey = (group as any)._groupKey || getPlannedRouteGroupKey(group.plannedDate, group.managerId)
+                    {matchingRoutes.map((group) => {
+                      const groupKey = group._groupKey
                       const isRouteOverdue = isPlannedRoutePast(group.plannedDate)
                       
                       return (
@@ -1860,6 +1742,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
                                 )
                               })}
                             </div>
+                            <ExtraStops items={extras?.[groupKey]} />
                           </TableCell>
                           <TableCell>{getRouteAreaLabel(group.stores)}</TableCell>
                           <TableCell>
@@ -1869,21 +1752,24 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
                             {editingRouteGroup === groupKey ? (
                               <Input
                                 type="date"
-                                defaultValue={group.plannedDate || ''}
-                                onBlur={(e) => void updateRouteDateForGroup(group, e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    void updateRouteDateForGroup(group, (e.target as HTMLInputElement).value)
-                                  }
+                                aria-label="Planned date"
+                                defaultValue={group.plannedDate}
+                                min={today}
+                                max={`${currentYear + 1}-12-31`}
+                                onBlur={e => {
+                                  if (!e.currentTarget.value) e.currentTarget.value = group.plannedDate
+                                  else void updateRouteDateForGroup(group, e.currentTarget.value)
+                                }}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') e.currentTarget.blur()
                                 }}
                                 className="w-40 h-8 text-sm"
-                                min={new Date().toISOString().split('T')[0]}
                               />
                             ) : (
                               <div className="flex flex-col items-start gap-1.5">
-                                <span className="cursor-pointer hover:text-blue-600" onClick={() => setEditingRouteGroup(groupKey)} title="Click to edit date">
+                                <button type="button" className="min-h-11 hover:text-blue-700" onClick={() => setEditingRouteGroup(groupKey)} title="Click to edit date">
                                   {group.plannedDate ? formatPlannedRouteDate(group.plannedDate) : '-'}
-                                </span>
+                                </button>
                                 {isRouteOverdue ? (
                                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
                                     <AlertCircle className="h-3 w-3" />
@@ -2068,15 +1954,15 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
           <DialogHeader>
             <DialogTitle>Delete Planned Route?</DialogTitle>
             <DialogDescription>
-              {storeToDelete && storeToDelete.name.includes(',') ? (
+              {routeToDelete && routeToDelete.ids.length > 1 ? (
                 <>
-                  Are you sure you want to delete the entire route for <strong>{storeToDelete.name}</strong>? 
-                  This will clear the planned date for all stores in this route and they will appear back in the Compliance Visits Due list.
+                  Are you sure you want to delete the entire route for <strong>{routeToDelete.name}</strong>?{' '}
+                  This removes the bookings, saved visit times and breaks. The stores will be available to book again.
                 </>
               ) : (
                 <>
-                  Are you sure you want to remove the planned route for <strong>{storeToDelete?.name}</strong>? 
-                  This will clear the planned date and the store will appear back in the Compliance Visits Due list.
+                  Are you sure you want to remove the planned route for <strong>{routeToDelete?.name}</strong>?{' '}
+                  This removes the booking, saved visit times and breaks. The store will be available to book again.
                 </>
               )}
             </DialogDescription>
@@ -2086,7 +1972,7 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
               variant="outline"
               onClick={() => {
                 setDeleteConfirmOpen(false)
-                setStoreToDelete(null)
+                setRouteToDelete(null)
               }}
             >
               Cancel
@@ -2094,9 +1980,9 @@ export function RoutePlanningClient({ initialData, year, today }: RoutePlanningC
             <Button
               variant="destructive"
               onClick={confirmDeleteRoute}
-              disabled={loading[storeToDelete?.id || '']}
+              disabled={loading[routeToDelete?.ids[0] || '']}
             >
-              {loading[storeToDelete?.id || ''] ? 'Deleting...' : 'Delete Route'}
+              {loading[routeToDelete?.ids[0] || ''] ? 'Deleting...' : 'Delete Route'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,3 +1,4 @@
+import { PlanPreview } from '@/components/plans/plan-preview'
 import { ArrowLeft, FileText, Printer, Radio } from 'lucide-react'
 import type { Metadata } from 'next'
 import { EmpDocumentTitle } from '@/components/emp/emp-document-title'
@@ -111,7 +112,9 @@ export default async function CrowdManagementPlanPreviewPage({
           </div>
         </div>
 
-        <EmpPreviewDocument model={previewData.model} />
+        <PlanPreview>
+          <EmpPreviewDocument model={previewData.model} />
+        </PlanPreview>
       </div>
     )
   } catch (error) {

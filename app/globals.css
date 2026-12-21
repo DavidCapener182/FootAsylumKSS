@@ -1251,6 +1251,20 @@ body.fra-print-preview .fra-preview-hide-toolbar {
   -webkit-print-color-adjust: exact;
 }
 
+/* Leave room for the controls column in the five-column risk table. */
+.cmp-five-column-table {
+  table-layout: fixed;
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+.cmp-five-column-table :is(th, td) { padding: 6px; }
+.cmp-five-column-table th:nth-child(1),
+.cmp-five-column-table th:nth-child(2) { width: 17%; }
+.cmp-five-column-table th:nth-child(3) { width: 16%; }
+.cmp-five-column-table th:nth-child(4) { width: 36%; }
+.cmp-five-column-table th:nth-child(5) { width: 14%; }
+
 .cmp-block-table th,
 .cmp-block-table td,
 .emp-block-table th,
@@ -1270,21 +1284,6 @@ body.fra-print-preview .fra-preview-hide-toolbar {
 .emp-page-body {
   flex: 1 1 auto;
   min-height: 0;
-}
-
-@media (max-width: 767px) {
-  .cmp-a4-page,
-  .emp-a4-page {
-    width: 100%;
-    height: auto;
-    min-height: auto;
-    padding: 5mm;
-  }
-
-  .cmp-report-print-content,
-  .emp-report-print-content {
-    width: 100%;
-  }
 }
 
 @media print {
@@ -1461,22 +1460,24 @@ body.fra-print-preview .fra-preview-hide-toolbar {
   padding: 12mm 14mm;
 }
 
-@media (max-width: 767px) {
-  .cmp-master-template-page--portrait,
-  .cmp-master-template-page--landscape,
-  .emp-master-template-page--portrait,
-  .emp-master-template-page--landscape {
-    width: 100%;
-    height: auto;
-    min-height: auto;
-    padding: 5mm;
-    box-shadow: none;
+/* Keep paper sizes on narrow screens. Only the preview is scaled. */
+@media screen {
+  .plan-preview { width: 100%; min-width: 0; }
+  .plan-preview-scroll { width: 100%; overflow-x: auto; }
+  .plan-preview-scroll :is(.cmp-report-preview, .emp-report-preview) { align-items: flex-start; }
+  .plan-preview-scroll :is(.cmp-master-template-root, .emp-master-template-root) { width: 100%; }
+  .plan-preview-scroll :is(.cmp-master-template-content, .emp-master-template-content) { margin: auto; }
+  .plan-preview-scroll :is(.cmp-a4-page, .emp-a4-page, .cmp-master-template-page, .emp-master-template-page) {
+    zoom: var(--plan-portrait);
   }
+  .plan-preview-scroll :is(.emp-page--landscape, .emp-ra-page--landscape, .cmp-master-template-page--landscape, .emp-master-template-page--landscape, .emp-radio-one-booklet-sheet) {
+    zoom: var(--plan-landscape);
+  }
+  .plan-preview-scroll .emp-radio-one-booklet-slot .emp-radio-one-brief-page { zoom: 1; }
+}
 
-  .cmp-master-template-content,
-  .emp-master-template-content {
-    width: 100%;
-  }
+@media print {
+  .plan-preview, .plan-preview-scroll { display: contents; }
 }
 
 @media print {

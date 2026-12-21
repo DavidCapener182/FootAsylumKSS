@@ -1,4 +1,6 @@
 import { requireAuth } from '@/lib/auth'
+import { WebVitalsReporter } from '@/components/observability/web-vitals-reporter'
+import { isScopedClientRole } from '@/lib/client-route-access'
 import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Header } from '@/components/layout/header'
@@ -68,6 +70,7 @@ export default async function ProtectedLayout({
         </div>
       </div>
       <MobileTabBar userRole={profile?.role || null} />
+      {!isScopedClientRole(profile.role) && <WebVitalsReporter />}
       <ReleaseNotesModal />
       <Toaster />
     </SidebarProvider>

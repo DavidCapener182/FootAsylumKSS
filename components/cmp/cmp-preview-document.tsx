@@ -17,7 +17,7 @@ interface CmpContentPage {
 const CMP_PAGE_CAPACITY_UNITS = 34
 const CMP_BLOCK_GAP_UNITS = 1
 const CMP_KEY_VALUE_HEADER_UNITS = 1.5
-const CMP_MULTI_TABLE_HEADER_UNITS = 1.5
+const CMP_MULTI_TABLE_HEADER_UNITS = 3
 
 function chunkItems<T>(items: T[], chunkSize: number) {
   const chunks: T[][] = []
@@ -161,7 +161,7 @@ function MultiTable({
 }) {
   return (
     <div key={blockIndex} className="overflow-hidden rounded-md border border-slate-200">
-      <table className="cmp-block-table w-full border-collapse text-[13px]">
+      <table className={cn('cmp-block-table w-full border-collapse text-[13px]', headers.length === 5 && 'cmp-five-column-table')}>
         <thead className="bg-slate-50">
           <tr>
             {headers.map((header) => (
@@ -588,41 +588,30 @@ function CounterTerrorismDiagram({
 }
 
 function estimateTextUnits(text: string, maxCharsPerLine: number) {
-  return wrapTextIntoLines(text, maxCharsPerLine).length
+  // A long reference or URL still wraps with overflow-wrap: anywhere.
+  return wrapTextIntoLines(text, maxCharsPerLine)
+    .reduce((size, line) => size + Math.ceil(line.length / maxCharsPerLine), 0)
 }
 
 function splitTextForUnits(text: string, maxCharsPerLine: number, availableUnits: number) {
   const normalized = text.replace(/\s+/g, ' ').trim()
-  if (!normalized) {
-    return { head: '', tail: '' }
-  }
-
   const maxLines = Math.max(0, Math.floor(availableUnits))
-  if (maxLines < 3) {
-    return { head: '', tail: normalized }
-  }
+  if (maxLines < 3) return { head: '', tail: normalized }
 
-  const words = normalized.split(' ')
-  const headWords: string[] = []
-
-  for (const word of words) {
-    const candidate = headWords.length ? `${headWords.join(' ')} ${word}` : word
-    const candidateLines = estimateTextUnits(candidate, maxCharsPerLine)
-    if (candidateLines <= maxLines || headWords.length === 0) {
-      headWords.push(word)
-      continue
+  let used = 0
+  let length = 0
+  for (const line of wrapTextIntoLines(normalized, maxCharsPerLine)) {
+    const cost = Math.ceil(line.length / maxCharsPerLine)
+    if (used + cost > maxLines) {
+      // Prefer word boundaries. Only split a single token if it cannot
+      // fit even at the start of an empty chunk.
+      if (!length) length = Array.from(line).slice(0, maxLines * maxCharsPerLine).join('').length
+      break
     }
-    break
+    length += line.length + (length ? 1 : 0)
+    used += cost
   }
-
-  const head = headWords.join(' ').trim()
-  const tail = words.slice(headWords.length).join(' ').trim()
-
-  if (!head || !tail) {
-    return { head: normalized, tail: '' }
-  }
-
-  return { head, tail }
+  return { head: normalized.slice(0, length), tail: normalized.slice(length).trimStart() }
 }
 
 function estimatePageIntroUnits(showHeading: boolean, description?: string) {
@@ -642,7 +631,8 @@ function getMultiTableColumnBudgets(columnCount: number) {
     case 4:
       return [16, 16, 16, 32]
     case 5:
-      return [18, 18, 18, 30, 12]
+      // Match the fixed widths in .cmp-five-column-table, allowing for cell padding.
+      return [12, 12, 11, 29, 10]
     default:
       return Array.from({ length: columnCount }, () => Math.max(16, Math.floor(96 / columnCount)))
   }
@@ -657,11 +647,8 @@ function estimateKeyValueRowUnits(row: { label: string; value: string }) {
 
 function estimateMultiTableRowUnits(row: string[]) {
   const budgets = getMultiTableColumnBudgets(row.length)
-  return (
-    Math.max(
-      ...row.map((cell, index) => estimateTextUnits(cell, budgets[index] || budgets[budgets.length - 1] || 20))
-    ) + 0.5
-  )
+  const lines = Math.max(1, ...row.map((cell, index) => estimateTextUnits(cell, budgets[index])))
+  return lines * (row.length === 5 ? 0.8 : 1) + 1
 }
 
 function estimateMetricGridUnits(items: Array<{ label: string; value: string }>) {
@@ -713,7 +700,7 @@ function estimateBlockUnits(block: CmpPreviewBlock) {
         case 'emergency':
           return 22
         case 'ct':
-          return 22
+          return 26
         default:
           return 16
       }
@@ -854,35 +841,31 @@ function takeMultiTableChunk(
     const row = remainingRows[0]
     const rowUnits = estimateMultiTableRowUnits(row)
 
-    if (usedUnits + rowUnits <= availableUnits || rows.length === 0) {
-      if (usedUnits + rowUnits <= availableUnits) {
-        rows.push(row)
-        usedUnits += rowUnits
-        remainingRows.shift()
-        continue
-      }
-
-      const lastCell = row[row.length - 1] || ''
-      const { head, tail } = splitTextForUnits(
-        lastCell,
-        budgets[budgets.length - 1] || 40,
-        availableUnits - usedUnits - 0.5
-      )
-
-      if (!head || !tail) {
-        break
-      }
-
-      rows.push([...row.slice(0, -1), head])
-      remainingRows[0] = [
-        row[0] ? `${row[0]} (continued)` : 'Continued',
-        ...Array.from({ length: Math.max(0, columnCount - 2) }, () => ''),
-        tail,
-      ]
-      usedUnits = availableUnits
-      break
+    if (usedUnits + rowUnits <= availableUnits) {
+      rows.push(row)
+      usedUnits += rowUnits
+      remainingRows.shift()
+      continue
     }
 
+    // Keep a row together if it will fit on a fresh page. A long controls
+    // column can exceed a page even when the final risk rating is very short.
+    const fullPage = CMP_PAGE_CAPACITY_UNITS - estimatePageIntroUnits(false)
+    if (rows.length || (availableUnits < fullPage && usedUnits + rowUnits <= fullPage)) break
+    const lineBudget = Math.floor((availableUnits - usedUnits - 1) / (columnCount === 5 ? 0.8 : 1))
+    if (lineBudget < 6) break
+
+    const cells = row.map((cell, index) => splitTextForUnits(cell, budgets[index], lineBudget))
+    if (!cells.some(cell => cell.tail)) break
+    rows.push(cells.map(cell => cell.head))
+    const continuation = cells.map(cell => cell.tail)
+    if (!continuation[0]) {
+      const label = row[0].replace(/ \(continued\)$/, '').trim()
+      continuation[0] = label && label !== 'Continued' && estimateTextUnits(label, budgets[0]) <= 8
+        ? `${label} (continued)`
+        : 'Continued'
+    }
+    remainingRows[0] = continuation
     break
   }
 
@@ -978,7 +961,6 @@ function paginateCmpContent(
     let currentBlock: CmpPreviewBlock | null = originalBlock
 
     while (currentBlock) {
-      const blockUnits = estimateBlockUnits(currentBlock)
       const fitted = takeBlockChunk(currentBlock, availableUnits)
 
       if (!fitted.chunk) {
@@ -1007,10 +989,6 @@ function paginateCmpContent(
       availableUnits =
         CMP_PAGE_CAPACITY_UNITS - estimatePageIntroUnits(page.showHeading, page.description)
       currentBlock = fitted.remainder
-
-      if (blockUnits <= CMP_PAGE_CAPACITY_UNITS && availableUnits < 0) {
-        break
-      }
     }
   }
 
@@ -1145,7 +1123,7 @@ function SectionPage({
         {page.showHeading ? (
           <h2 className="text-[22px] font-semibold tracking-tight text-slate-950">{page.title}</h2>
         ) : page.continuation ? (
-          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-600">
             Continued
           </div>
         ) : null}
@@ -1183,7 +1161,7 @@ function AnnexPage({
         {page.showHeading ? (
           <h2 className="text-[22px] font-semibold tracking-tight text-slate-950">Annex: {page.title}</h2>
         ) : page.continuation ? (
-          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-600">
             Annex Continued
           </div>
         ) : null}

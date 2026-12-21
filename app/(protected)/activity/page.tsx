@@ -562,7 +562,7 @@ export default async function ActivityPage() {
             </p>
           </div>
           <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
-            <Clock3 className="h-3.5 w-3.5 text-slate-400" />
+            <Clock3 className="h-3.5 w-3.5 text-slate-600" />
             Last 24h: {last24HoursCount}
           </div>
         </div>
@@ -651,7 +651,7 @@ export default async function ActivityPage() {
                                       <span className="line-through text-rose-500/80">
                                         {formatFieldValue(change.oldValue, change.field, userMap)}
                                       </span>{' '}
-                                      <span className="text-slate-400">→</span>{' '}
+                                      <span className="text-slate-600">→</span>{' '}
                                       <span className="font-medium text-emerald-600">
                                         {formatFieldValue(change.newValue, change.field, userMap)}
                                       </span>
@@ -702,7 +702,7 @@ export default async function ActivityPage() {
                                   </p>
                                 )
                               })()}
-                              <p className="text-[11px] text-slate-400">
+                              <p className="text-[11px] text-slate-600">
                                 {format(new Date(activity.created_at), 'dd MMM yyyy')}
                               </p>
                             </div>
@@ -717,7 +717,7 @@ export default async function ActivityPage() {
           </CardContent>
         </Card>
 
-        <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 xl:block xl:space-y-4 xl:overflow-visible xl:pb-0">
+        <div role="region" aria-label="Activity breakdown" tabIndex={0} className="flex snap-x snap-mandatory gap-3 overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 pb-1 xl:block xl:space-y-4 xl:overflow-visible xl:pb-0">
           <Card className="min-w-[260px] shrink-0 snap-start rounded-xl border-slate-200 bg-white shadow-sm sm:rounded-2xl xl:min-w-0">
             <CardHeader className="border-b border-slate-200 bg-slate-50/60 pb-3">
               <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-800">
@@ -739,7 +739,7 @@ export default async function ActivityPage() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-600">{item.label}</span>
                       <span className="font-semibold text-slate-800">
-                        {item.value} <span className="text-slate-400">({percentage}%)</span>
+                        {item.value} <span className="text-slate-600">({percentage}%)</span>
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">

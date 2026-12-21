@@ -45,7 +45,7 @@ export default function ReviewFRADataPage({
 
   useEffect(() => {
     if (!instanceId) {
-      setError('Missing audit instance ID')
+      setError('Choose a fire risk assessment from the review list to open its details.')
       setLoading(false)
       return
     }
@@ -251,8 +251,8 @@ export default function ReviewFRADataPage({
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center">
           <XCircle className="h-8 w-8 text-red-600 mx-auto mb-4" />
-          <p className="text-red-600">{error}</p>
-          <Link href="/audit-lab" className="mt-4 text-indigo-600 hover:underline">
+          <p role="alert" className="text-red-800">{error}</p>
+          <Link href="/audit-lab/review" className="mt-4 inline-flex min-h-11 items-center text-indigo-700 hover:underline">
             ← Back to Audits
           </Link>
         </div>

@@ -9,7 +9,7 @@ interface IncidentBreadcrumbProps {
 
 export function IncidentBreadcrumb({ referenceNo }: IncidentBreadcrumbProps) {
   return (
-    <nav className="flex items-center gap-2 overflow-x-auto text-sm text-slate-400">
+    <nav className="flex items-center gap-2 overflow-x-auto text-sm text-slate-600">
       <Link
         href="/incidents"
         aria-label="Back to incidents list"

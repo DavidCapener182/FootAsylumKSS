@@ -1,6 +1,7 @@
 import { Calendar as CalendarIcon, CheckSquare, ClipboardList, Flame, LayoutDashboard, Route, Store } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { UserRole } from '@/lib/auth'
+import { matchesNavigationPath } from './navigation-path'
 import { canSeeNavItem, navItems } from './nav-items'
 
 export type MobileTabItem = {
@@ -38,6 +39,12 @@ const clientAdminMobileTabItems: MobileTabItem[] = [
 ]
 
 const mobilePageTitles: Array<{ href: string; title: string }> = [
+  { href: '/client-documents?kind=fra', title: 'Fire Risk Assessments' },
+  { href: '/client-documents?kind=hs', title: 'H&S Audits' },
+  { href: '/client-stores', title: 'Store Directory' },
+  { href: '/client-overview', title: 'Today' },
+  { href: '/client-actions', title: 'H&S Audit Actions' },
+  { href: '/client-calendar', title: 'Calendar' },
   { href: '/dashboard', title: 'Today' },
   { href: '/incidents', title: 'Operational Records' },
   { href: '/actions', title: 'Actions' },
@@ -58,13 +65,6 @@ const mobilePageTitles: Array<{ href: string; title: string }> = [
   { href: '/admin', title: 'Admin' },
   { href: '/activity', title: 'Recent Activity' },
 ]
-
-export function matchesMobilePath(pathname: string, href: string): boolean {
-  const normalizedPathname = pathname.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
-  const normalizedHref = href.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
-
-  return normalizedPathname === normalizedHref || normalizedPathname.startsWith(`${normalizedHref}/`)
-}
 
 export function getMobileTabItems(userRole?: UserRole | null): MobileTabItem[] {
   if (userRole === 'area_manager') return scopedClientMobileTabItems
@@ -90,13 +90,13 @@ export function getMobileMoreItems(userRole?: UserRole | null): MobileTabItem[] 
 }
 
 export function isPrimaryMobilePath(pathname: string, userRole?: UserRole | null): boolean {
-  return getMobileTabItems(userRole).some((tab) => matchesMobilePath(pathname, tab.href))
+  return getMobileTabItems(userRole).some((tab) => matchesNavigationPath(pathname, tab.href))
 }
 
 export function getMobilePageTitle(pathname: string): string {
   if (!pathname || pathname === '/') return 'Dashboard'
 
-  const match = mobilePageTitles.find((item) => matchesMobilePath(pathname, item.href))
+  const match = mobilePageTitles.find((item) => matchesNavigationPath(pathname, item.href))
   if (match) return match.title
 
   const segment = pathname

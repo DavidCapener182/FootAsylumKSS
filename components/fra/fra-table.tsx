@@ -1,7 +1,8 @@
 'use client'
 
 import { Fragment, useMemo, useState, useEffect } from 'react'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { scrollAssessmentTable } from './table-scroll'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
@@ -416,7 +417,7 @@ export function FRATable({
                 className="bg-white min-h-[var(--touch-target-min)]"
               />
               <Select value={area} onValueChange={setArea}>
-                <SelectTrigger className="w-full bg-white min-h-[var(--touch-target-min)]">
+                <SelectTrigger aria-label="Filter by area" className="w-full bg-white min-h-[var(--touch-target-min)]">
                   <SelectValue placeholder="Area" />
                 </SelectTrigger>
                 <SelectContent>
@@ -456,7 +457,7 @@ export function FRATable({
             />
           </div>
           <Select value={area} onValueChange={setArea}>
-            <SelectTrigger className="w-full sm:w-44 bg-white min-h-[var(--touch-target-min)]">
+            <SelectTrigger aria-label="Filter by area" className="w-full sm:w-44 bg-white min-h-[var(--touch-target-min)]">
               <SelectValue placeholder="Area" />
             </SelectTrigger>
             <SelectContent>
@@ -674,9 +675,8 @@ export function FRATable({
 
       {/* Desktop Table Container */}
       <div className="hidden xl:flex rounded-2xl border desktop-table-shell shadow-sm overflow-hidden flex-col">
-        <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-          <div className="min-w-[940px]">
-            <Table className={cn('w-full border-separate border-spacing-0', desktopTableDensityClass)} style={{ tableLayout: 'fixed' }}>
+        <div className="max-h-[70vh] overflow-auto" tabIndex={0} onKeyDown={scrollAssessmentTable} role="region" aria-label="Fire risk assessments by store">
+            <table aria-label="Fire risk assessments" className={cn('w-full border-separate border-spacing-0', desktopTableDensityClass)} style={{ tableLayout: 'fixed' }}>
               <colgroup>
                 <col style={{ width: '32px' }} />
                 <col style={{ width: '54px' }} />
@@ -690,7 +690,7 @@ export function FRATable({
                 <col style={{ width: '150px' }} />
                 <col style={{ width: '128px' }} />
               </colgroup>
-              <TableHeader className="desktop-table-head border-b border-slate-200">
+              <TableHeader className="desktop-table-head sticky top-0 z-10 border-b border-slate-200">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="text-center bg-transparent text-[11px] font-semibold uppercase tracking-wide text-slate-500">#</TableHead>
                   <TableHead className="bg-transparent text-[11px] font-semibold uppercase tracking-wide text-slate-500">Area</TableHead>
@@ -705,22 +705,6 @@ export function FRATable({
                   <TableHead className="bg-transparent text-[11px] font-semibold uppercase tracking-wide text-slate-500">Actions</TableHead>
                 </TableRow>
               </TableHeader>
-            </Table>
-            <div className="h-[70vh] overflow-y-auto">
-              <Table className={cn('w-full border-separate border-spacing-0', desktopTableDensityClass)} style={{ tableLayout: 'fixed' }}>
-                <colgroup>
-                  <col style={{ width: '32px' }} />
-                  <col style={{ width: '54px' }} />
-                  <col style={{ width: '68px' }} />
-                  <col style={{ width: '160px' }} />
-                  <col style={{ width: '100px' }} />
-                  <col style={{ width: '100px' }} />
-                  <col style={{ width: '126px' }} />
-                  <col style={{ width: '128px' }} />
-                  <col style={{ width: '120px' }} />
-                  <col style={{ width: '150px' }} />
-                  <col style={{ width: '128px' }} />
-                </colgroup>
                 <TableBody>
                   {grouped.length === 0 ? (
                     <TableRow>
@@ -924,13 +908,11 @@ export function FRATable({
                       )
                     })
                   )}
-            </TableBody>
-          </Table>
+              </TableBody>
+            </table>
         </div>
       </div>
-    </div>
-  </div>
-      
+
       {/* PDF Viewer Modal */}
       <PDFViewerModal
         renderPdf={(url) => <SavedFraPdfViewer url={url} />}

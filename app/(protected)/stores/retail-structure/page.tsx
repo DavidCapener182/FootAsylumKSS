@@ -13,7 +13,7 @@ export default async function RetailStructurePage() {
   if (error) throw new Error('Unable to load current reporting areas')
   const complete = FY27_AREA_CHANGES.every(change =>
     stores?.find(store => store.store_code === change.code)?.reporting_area === change.after)
-  return <main className="mx-auto max-w-4xl space-y-6 p-6">
+  return <div className="mx-auto max-w-4xl space-y-6 p-6">
     <h1 className="text-2xl font-bold">FY27 retail structure</h1>
     <p>Checked against the structure supplied on 15 September 2026. Photo Studio, Heywood and Middleton have their own reporting group.</p>
     <div className="overflow-x-auto"><table className="w-full text-left">
@@ -28,5 +28,5 @@ export default async function RetailStructurePage() {
     {complete ? <p className="font-semibold text-green-700">All seven reporting assignments are up to date.</p> :
       <form action={applyFY27RetailStructure}><button className="rounded bg-slate-900 px-4 py-3 font-semibold text-white" type="submit">Apply seven reviewed area changes</button></form>}
     <a className="block underline" href="/reports">Open reports</a>
-  </main>
+  </div>
 }

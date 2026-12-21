@@ -571,15 +571,19 @@ export async function mapHSAuditToFRAData(
     .eq('id', fraInstanceId)
     .single()
 
-  if (fraInstanceError || !fraInstance) {
+  if (fraInstanceError && fraInstanceError.code !== 'PGRST116') {
+    throw new Error('Could not load the assessment. Please try again.')
+  }
+  if (!fraInstance) {
     throw new Error('Audit instance not found')
   }
   
-  if (!fraInstance || (fraInstance.fa_audit_templates as any)?.category !== 'fire_risk_assessment') {
+  if ((fraInstance.fa_audit_templates as any)?.category !== 'fire_risk_assessment') {
     throw new Error('Invalid FRA audit instance')
   }
 
   const store = fraInstance.fa_stores as any
+  if (!store?.id) throw new Error('Assessment store unavailable')
   const storeId = store.id
 
   // Check for saved custom data and edited extracted data (from review page)

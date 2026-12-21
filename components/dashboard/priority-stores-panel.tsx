@@ -23,7 +23,7 @@ export function PriorityStoresPanel({ stores }: { stores: PriorityStore[] }) {
           <div className="hidden overflow-x-auto xl:block">
             <table className="w-full min-w-[480px] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-600">
                   <th className="pb-3 pr-3">Store</th>
                   <th className="pb-3 pr-3">Audit Status</th>
                   <th className="pb-3 pr-3">FRA Status</th>

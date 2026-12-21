@@ -12,6 +12,7 @@ import { ActionForm } from './action-form'
 import { ViewActionModal } from '@/components/shared/view-action-modal'
 
 interface IncidentActionsProps {
+  canManage: boolean
   incidentId: string
   actions: any[]
   profiles: Array<{ id: string; full_name: string | null }>
@@ -56,7 +57,7 @@ function ActionTableRow({ action, incidentId, isOverdue }: { action: any, incide
   )
 }
 
-export function IncidentActions({ incidentId, actions, profiles }: IncidentActionsProps) {
+export function IncidentActions({ incidentId, actions, profiles, canManage }: IncidentActionsProps) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -65,7 +66,7 @@ export function IncidentActions({ incidentId, actions, profiles }: IncidentActio
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle>Actions</CardTitle>
-            <Dialog open={open} onOpenChange={setOpen}>
+            {canManage && <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
                 <Button className="w-full sm:w-auto">
                   <Plus className="h-4 w-4 mr-2" />
@@ -78,7 +79,7 @@ export function IncidentActions({ incidentId, actions, profiles }: IncidentActio
                 </DialogHeader>
                 <ActionForm incidentId={incidentId} profiles={profiles} onSuccess={() => setOpen(false)} />
               </DialogContent>
-            </Dialog>
+            </Dialog>}
           </div>
         </CardHeader>
         <CardContent>

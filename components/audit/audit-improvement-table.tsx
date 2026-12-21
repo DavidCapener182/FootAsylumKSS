@@ -147,7 +147,7 @@ export function AuditImprovementTable({
           </div>
           {yearFilter}
           <Select value={area} onValueChange={setArea}>
-            <SelectTrigger className="min-h-[44px] w-full bg-white sm:w-44">
+            <SelectTrigger aria-label="Filter by area" className="min-h-[44px] w-full bg-white sm:w-44">
               <SelectValue placeholder="Area" />
             </SelectTrigger>
             <SelectContent>

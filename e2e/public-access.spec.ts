@@ -72,6 +72,10 @@ test.describe('public accessibility', () => {
   for (const surface of [
     { route: '/login', heading: 'Sign in to your account' },
     { route: '/login/signup', heading: 'Access is by invitation' },
+    { route: '/login/forgot-password', heading: 'Reset your password' },
+    { route: '/login/reset-password', heading: 'Request a new link' },
+    { route: '/login/reset-password?type=invite', heading: 'Request a new invitation' },
+    { route: '/login/code', heading: 'Accept your invitation' },
   ]) {
     test(`${surface.route} has no serious or critical automated violations`, async ({ page }) => {
       await page.goto(surface.route)

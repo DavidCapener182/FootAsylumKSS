@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export default async function ClientActionsPage() {
   const { profile } = await requireRole(['area_manager'])
   const actions = await getClientAuditActions(profile)
-  return <main className="min-h-full bg-slate-50 px-4 py-8 sm:px-8"><div className="mx-auto max-w-6xl">
+  return <div className="min-h-full bg-slate-50 px-4 py-8 sm:px-8"><div className="mx-auto max-w-6xl">
     <h1 className="text-3xl font-bold text-slate-950">H&S Audit Actions</h1>
     <p className="mt-2 text-sm text-slate-600">Recorded audit actions for your assigned stores. Contact KSS to update these actions.</p>
     <Link href="/fra-action-plans" className="mt-4 inline-block font-semibold text-indigo-700">Open FRA action plans</Link>
@@ -19,5 +19,5 @@ export default async function ClientActionsPage() {
         <p className="mt-3 text-sm text-slate-600">{action.priority} priority · {String(action.status).replaceAll('_', ' ')}{action.due_date ? ` · Due ${action.due_date}` : ''}</p>
         {action.source_audit_number ? <p className="mt-1 text-xs text-slate-500">Audit {action.source_audit_number}{action.source_audit_date ? ` · ${action.source_audit_date}` : ''}</p> : null}
       </article>)}</div>}
-  </div></main>
+  </div></div>
 }

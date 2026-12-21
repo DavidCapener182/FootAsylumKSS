@@ -1,3 +1,4 @@
+import { PlanPreview } from '@/components/plans/plan-preview'
 import { ArrowLeft, Download, FileText } from 'lucide-react'
 import { CmpPreviewDocument } from '@/components/cmp/cmp-preview-document'
 import { CmpSetupRequired } from '@/components/cmp/cmp-setup-required'
@@ -30,8 +31,8 @@ export default async function CmpPrintReportPage({
 
     return (
       <div className="cmp-print-page-root bg-white">
-        <div className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:px-6">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="no-print z-20 flex flex-col gap-2 border-b border-slate-200 bg-white/95 p-3 backdrop-blur sm:sticky sm:top-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3 md:px-6">
+          <div className="flex flex-wrap items-center gap-2 [&>*]:min-h-11">
             <a
               href={`/admin/crowd-management-plans/${planId}`}
               className={cn(buttonVariants({ variant: 'outline' }))}
@@ -54,9 +55,11 @@ export default async function CmpPrintReportPage({
               Download DOCX
             </a>
           </div>
-          <div className="text-sm font-medium text-slate-600">CMP Preview</div>
+          <div className="order-first text-sm font-semibold text-slate-700 sm:order-last">CMP Preview</div>
         </div>
-        <CmpPreviewDocument model={previewData.model} />
+        <PlanPreview printDocument="cmp">
+          <CmpPreviewDocument model={previewData.model} />
+        </PlanPreview>
       </div>
     )
   } catch (error) {

@@ -1,5 +1,6 @@
 'use client'
 
+import { PlanPreview } from '@/components/plans/plan-preview'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
@@ -342,7 +343,7 @@ export function CmpMasterTemplatesClient() {
     <div className="workspace-page-inset space-y-3 sm:space-y-6">
       <div className="workspace-intro rounded-xl border border-emerald-200 bg-emerald-50 p-3 sm:rounded-2xl sm:p-6">
         <div className="space-y-3 sm:space-y-4">
-          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-end xl:justify-between">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="workspace-title text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Master Templates</h1>
@@ -354,12 +355,12 @@ export function CmpMasterTemplatesClient() {
             </div>
             <a
               href={buildTemplateHref('/api/cmp/master-templates/generate-pdf')}
-              className={cn(buttonVariants({ variant: 'default' }), 'w-full bg-emerald-700 hover:bg-emerald-800 md:w-auto')}
+              className={cn(buttonVariants({ variant: 'default' }), 'w-full bg-emerald-700 hover:bg-emerald-800 xl:w-auto')}
             >
               <Download className="mr-2 h-4 w-4" />
               Download Active PDF
             </a>
-            <Button type="button" variant="outline" onClick={openBulkModal} className="w-full md:w-auto">
+            <Button type="button" variant="outline" onClick={openBulkModal} className="w-full xl:w-auto">
               <Printer className="mr-2 h-4 w-4" />
               Select Documents
             </Button>
@@ -544,10 +545,12 @@ export function CmpMasterTemplatesClient() {
               Live Preview
             </div>
             <div className="overflow-auto bg-slate-200 p-2 sm:p-4 md:p-6">
-              <CmpMasterTemplateDocument
-                template={activeTemplate}
-                prefillValues={getPrefillPayloadForActiveTemplate()}
-              />
+              <PlanPreview>
+                <CmpMasterTemplateDocument
+                  template={activeTemplate}
+                  prefillValues={getPrefillPayloadForActiveTemplate()}
+                />
+              </PlanPreview>
             </div>
           </section>
         </div>

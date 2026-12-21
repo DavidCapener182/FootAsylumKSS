@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { scrollAssessmentTable } from './table-scroll'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
@@ -191,7 +192,7 @@ export function FRACompletedTable({
             />
           </div>
           <Select value={area} onValueChange={setArea}>
-            <SelectTrigger className="w-full sm:w-44 bg-white min-h-[44px]">
+            <SelectTrigger aria-label="Filter by area" className="w-full sm:w-44 bg-white min-h-[44px]">
               <SelectValue placeholder="Area" />
             </SelectTrigger>
             <SelectContent>
@@ -244,38 +245,8 @@ export function FRACompletedTable({
           </div>
         ) : null}
 
-        {/* Fixed Header */}
-        <div className="hidden xl:block border-b desktop-table-head overflow-x-auto">
-          <Table className="w-full border-separate border-spacing-0" style={{ tableLayout: 'fixed' }}>
-            <colgroup>
-              <col style={{ width: '40px' }} />
-              <col style={{ width: '60px' }} />
-              <col style={{ width: '80px' }} />
-              <col style={{ width: '180px' }} />
-              <col style={{ width: '120px' }} />
-              <col style={{ width: '120px' }} />
-              <col style={{ width: '130px' }} />
-              <col style={{ width: '150px' }} />
-              <col style={{ width: '150px' }} />
-            </colgroup>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="text-center bg-white">#</TableHead>
-                <TableHead className="bg-white">Area</TableHead>
-                <TableHead className="bg-white">Store Code</TableHead>
-                <TableHead className="bg-white">Store Name</TableHead>
-                <TableHead className="bg-white">FRA Date</TableHead>
-                <TableHead className="bg-white">Next Due Date</TableHead>
-                <TableHead className="bg-white">Status</TableHead>
-                <TableHead className="bg-white">Risk Rating</TableHead>
-                <TableHead className="bg-white">PDF</TableHead>
-              </TableRow>
-            </TableHeader>
-          </Table>
-        </div>
-
         {/* Scrollable Body */}
-        <div className="h-[70vh] overflow-y-auto relative">
+        <div className="max-h-[70vh] overflow-auto relative" tabIndex={0} onKeyDown={scrollAssessmentTable} role="region" aria-label="Completed fire risk assessments">
           {/* Mobile and tablet: keep the saved-report control on screen. */}
           <div className="space-y-3 p-3 xl:hidden">
             {grouped.length === 0 ? <p className="py-10 text-center text-muted-foreground">No completed FRA data found matching your filters.</p> : grouped.map(([groupKey, areaRows]) => (
@@ -303,8 +274,8 @@ export function FRACompletedTable({
           </div>
 
           {/* Desktop */}
-          <div className="hidden xl:block overflow-x-auto -mx-4 px-4 xl:mx-0 xl:px-0">
-            <Table className="w-full border-separate border-spacing-0 min-w-[820px]" style={{ tableLayout: 'fixed' }}>
+          <div className="hidden xl:block">
+            <table aria-label="Completed assessments" className="w-full border-separate border-spacing-0 min-w-[820px]" style={{ tableLayout: 'fixed' }}>
               <colgroup>
                 <col style={{ width: '40px' }} />
                 <col style={{ width: '60px' }} />
@@ -316,6 +287,19 @@ export function FRACompletedTable({
                 <col style={{ width: '150px' }} />
                 <col style={{ width: '150px' }} />
               </colgroup>
+              <TableHeader className="desktop-table-head sticky top-0 z-10">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="text-center bg-white">#</TableHead>
+                  <TableHead className="bg-white">Area</TableHead>
+                  <TableHead className="bg-white">Store Code</TableHead>
+                  <TableHead className="bg-white">Store Name</TableHead>
+                  <TableHead className="bg-white">FRA Date</TableHead>
+                  <TableHead className="bg-white">Next Due Date</TableHead>
+                  <TableHead className="bg-white">Status</TableHead>
+                  <TableHead className="bg-white">Risk Rating</TableHead>
+                  <TableHead className="bg-white">PDF</TableHead>
+                </TableRow>
+              </TableHeader>
               <TableBody>
                 {grouped.length === 0 ? (
                   <TableRow>
@@ -437,7 +421,7 @@ export function FRACompletedTable({
                   })
                 )}
               </TableBody>
-            </Table>
+            </table>
           </div>
         </div>
       </div>

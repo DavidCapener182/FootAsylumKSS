@@ -17,7 +17,7 @@ const introductions: Record<string, [string, string]> = {
   '/audit-lab/import': ['Bring your records together.', 'Import existing audit records using the supported formats below.'],
 }
 
-export async function AuditLabWorkspace({ initialTab, initialView = 'templates', activeHref }: { initialTab: AuditLabInitialTab; initialView?: AuditLabInitialView; activeHref: string }) {
+export async function AuditLabWorkspace({ initialTab, initialView = 'templates', activeHref, children }: { initialTab: AuditLabInitialTab; initialView?: AuditLabInitialView; activeHref: string; children?: React.ReactNode }) {
   await requireRole(['admin', 'ops'])
   const [title, description] = introductions[activeHref] || introductions['/audit-lab/templates']
   return (
@@ -27,9 +27,10 @@ export async function AuditLabWorkspace({ initialTab, initialView = 'templates',
         <div><h2>{title}</h2><p className="mt-3 max-w-2xl text-sm leading-6">{description}</p></div>
         <Link href="/audit-tracker" className="inline-flex min-h-[44px] shrink-0 items-center gap-3 text-sm font-semibold text-lime-300">Audit tracker <ArrowUpRight size={16} /></Link>
       </section>
-      <nav aria-label="SafeHub workspaces" className="workspace-route-tabs flex gap-2 overflow-x-auto pb-1">
-        {sections.map(([href, label]) => <Link key={href} href={href} aria-current={activeHref === href ? 'page' : undefined} className="min-h-[44px] whitespace-nowrap rounded-lg px-4 py-3 text-sm font-semibold">{label}</Link>)}
+      <nav aria-label="SafeHub workspaces" className="workspace-route-tabs grid grid-cols-3 gap-1 pb-2 sm:flex sm:flex-wrap sm:gap-2">
+        {sections.map(([href, label]) => <Link key={href} href={href} aria-current={activeHref === href ? 'page' : undefined} className="inline-flex min-h-11 items-center justify-center rounded-lg px-1 text-sm font-semibold sm:px-4">{label}</Link>)}
       </nav>
+      {children}
       <AuditLabClient initialTab={initialTab} initialView={initialView} embedded />
     </div>
   )

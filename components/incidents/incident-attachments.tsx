@@ -1,39 +1,57 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { format } from 'date-fns'
 import { Upload } from 'lucide-react'
-import { uploadAttachment } from '@/app/actions/attachments'
+import { prepareIncidentFile, uploadIncidentFile, type IncidentEvidence } from '@/lib/incidents/evidence'
 
 interface IncidentAttachmentsProps {
   incidentId: string
   attachments: any[]
+  canUpload: boolean
 }
 
-export function IncidentAttachments({ incidentId, attachments }: IncidentAttachmentsProps) {
+export function IncidentAttachments({ incidentId, attachments, canUpload }: IncidentAttachmentsProps) {
   const [isUploading, setIsUploading] = useState(false)
   const router = useRouter()
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || files.length === 0) return
+  const picker = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState<IncidentEvidence[]>([])
 
+  async function upload(files: IncidentEvidence[]) {
+    setError('')
     setIsUploading(true)
+    let remaining = files
     try {
-      for (const file of Array.from(files)) {
-        await uploadAttachment('incident', incidentId, file)
+      while (remaining.length) {
+        await uploadIncidentFile(incidentId, remaining[0])
+        remaining = remaining.slice(1)
       }
-      router.refresh()
-    } catch (error) {
-      console.error('Failed to upload attachment:', error)
-      alert('Failed to upload one or more files. Please try again.')
+    } catch {
+      setError('Some files could not be saved. Check your connection and retry.')
     } finally {
+      setPending(remaining)
       setIsUploading(false)
-      e.target.value = ''
+      if (files.length > remaining.length) router.refresh()
+    }
+  }
+
+  async function chooseFiles(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (!files.length) return
+    setIsUploading(true)
+    setError('')
+    try {
+      await upload(await Promise.all(files.map(prepareIncidentFile)))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Choose the files again.')
+      setIsUploading(false)
     }
   }
 
@@ -43,22 +61,20 @@ export function IncidentAttachments({ incidentId, attachments }: IncidentAttachm
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle>Attachments</CardTitle>
-            <div>
-              <input
-                type="file"
-                id="file-upload"
-                className="hidden"
-                multiple
-                onChange={handleFileUpload}
-              />
-              <Button asChild disabled={isUploading} className="w-full sm:w-auto">
-                <label htmlFor="file-upload" className="cursor-pointer">
-                  <Upload className="h-4 w-4 mr-2" />
-                  {isUploading ? 'Uploading...' : 'Upload Evidence'}
-                </label>
-              </Button>
-            </div>
+            {canUpload && (
+              <div className="flex flex-wrap gap-2">
+                <input ref={picker} type="file" hidden multiple disabled={isUploading} onChange={chooseFiles} />
+                <Button type="button" disabled={isUploading} onClick={() => pending.length ? void upload(pending) : picker.current?.click()}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  {isUploading ? 'Uploading…' : pending.length ? `Retry (${pending.length})` : 'Upload evidence'}
+                </Button>
+                {!!pending.length && !isUploading && (
+                  <Button type="button" variant="outline" onClick={() => { setPending([]); setError('') }}>Cancel retry</Button>
+                )}
+              </div>
+            )}
           </div>
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </CardHeader>
         <CardContent>
           {attachments.length === 0 ? (

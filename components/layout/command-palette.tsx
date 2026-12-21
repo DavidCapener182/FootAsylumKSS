@@ -68,7 +68,7 @@ export function CommandPalette({ role }: { role: UserRole }) {
       <button type="button" onClick={() => setOpen(true)} className="hidden min-h-[42px] items-center gap-2 rounded-xl border border-white/10 bg-white/[0.07] px-3 text-sm font-medium text-white/80 transition hover:bg-white/10 lg:flex" aria-label="Open command palette">
         <Search className="h-4 w-4" aria-hidden="true" />
         <span>Find anything</span>
-        <kbd className="ml-3 rounded border border-white/10 bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/55">⌘K</kbd>
+        <kbd className="ml-3 rounded border border-white/10 bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/85">⌘K</kbd>
       </button>
       {open ? (
         <div className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-950/55 px-3 pt-[max(5rem,env(safe-area-inset-top))] backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) setOpen(false) }}>
