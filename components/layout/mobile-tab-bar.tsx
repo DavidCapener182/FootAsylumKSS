@@ -154,7 +154,7 @@ export function MobileTabBar({ userRole }: { userRole?: UserRole | null }) {
           </div>
         </div>
 
-        <div className={cn('pointer-events-auto grid gap-1 rounded-[22px] border border-slate-200/85 bg-[rgba(248,250,252,0.94)] p-1.5 shadow-[0_16px_34px_rgba(15,23,42,0.14)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(248,250,252,0.88)] grid-cols-5')}>
+        <div className="pointer-events-auto grid grid-cols-[repeat(5,minmax(max-content,1fr))] gap-1 rounded-[22px] border border-slate-200/85 bg-[rgba(248,250,252,0.94)] p-1.5 shadow-[0_16px_34px_rgba(15,23,42,0.14)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(248,250,252,0.88)]">
           {tabItems.map((item) => {
             const Icon = item.icon
             const isActive = matchesNavigationPath(currentPath, item.href)

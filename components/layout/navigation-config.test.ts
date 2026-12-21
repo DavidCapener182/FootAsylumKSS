@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { canSeeNavItem, navItems } from '@/components/layout/nav-items'
 import { documentHref, matchesNavigationPath } from './navigation-path'
 import { getMobilePageTitle, isPrimaryMobilePath, getMobileMoreItems, getMobileTabItems } from '@/components/layout/mobile-nav-config'
@@ -30,6 +30,28 @@ describe('role-aware product navigation', () => {
       'FRAs',
       'Stores',
     ])
+  })
+
+  it.each([true, false])('puts Audit Studio on the admin tab bar only when enabled (%s)', async (enabled) => {
+    vi.stubEnv('NEXT_PUBLIC_AUDIT_STUDIO_ENABLED', String(enabled))
+    vi.resetModules()
+    try {
+      const mobile = await import('./mobile-nav-config')
+      const tabs = mobile.getMobileTabItems('admin')
+      expect(tabs.map(item => item.href)).toEqual([
+        '/dashboard', '/route-planning', '/audit-tracker', enabled ? '/audit-studio' : '/actions',
+      ])
+      expect(tabs[3].label).toBe(enabled ? 'Audit Studio' : 'Actions')
+      const more = mobile.getMobileMoreItems('admin')
+      expect(more.filter(item => item.href === '/actions')).toHaveLength(enabled ? 1 : 0)
+      expect(more.some(item => item.href === '/audit-studio')).toBe(false)
+      expect(mobile.isPrimaryMobilePath('/audit-studio', 'admin')).toBe(enabled)
+      expect(mobile.isPrimaryMobilePath('/actions', 'admin')).toBe(!enabled)
+      expect(mobile.isPrimaryMobilePath('/audit-studio', 'ops')).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 
   it('does not expose event administration to non-admin mobile users', () => {

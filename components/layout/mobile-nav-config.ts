@@ -1,4 +1,4 @@
-import { Calendar as CalendarIcon, CheckSquare, ClipboardList, Flame, LayoutDashboard, Route, Store } from 'lucide-react'
+import { Calendar as CalendarIcon, CheckSquare, ClipboardList, FilePenLine, Flame, LayoutDashboard, Route, Store } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { UserRole } from '@/lib/auth'
 import { matchesNavigationPath } from './navigation-path'
@@ -17,11 +17,12 @@ const defaultMobileTabItems: MobileTabItem[] = [
   { href: '/stores', label: 'Stores', icon: Store },
 ]
 
-const opsMobileTabItems: MobileTabItem[] = [
+const studioItem = navItems.find(item => item.href === '/audit-studio')
+
+const fieldTabs: MobileTabItem[] = [
   { href: '/dashboard', label: 'Today', icon: LayoutDashboard },
   { href: '/route-planning', label: 'Routes', icon: Route },
   { href: '/audit-tracker', label: 'Audits', icon: ClipboardList },
-  { href: '/actions', label: 'Actions', icon: CheckSquare },
 ]
 
 const scopedClientMobileTabItems: MobileTabItem[] = [
@@ -69,7 +70,14 @@ const mobilePageTitles: Array<{ href: string; title: string }> = [
 export function getMobileTabItems(userRole?: UserRole | null): MobileTabItem[] {
   if (userRole === 'area_manager') return scopedClientMobileTabItems
   if (userRole === 'client_admin') return clientAdminMobileTabItems
-  return userRole === 'admin' || userRole === 'ops' ? opsMobileTabItems : defaultMobileTabItems
+  if (userRole !== 'admin' && userRole !== 'ops') return defaultMobileTabItems
+
+  return [
+    ...fieldTabs,
+    studioItem && canSeeNavItem(studioItem, userRole)
+      ? { href: studioItem.href, label: studioItem.label, icon: FilePenLine }
+      : { href: '/actions', label: 'Actions', icon: CheckSquare },
+  ]
 }
 
 export function getMobileMoreItems(userRole?: UserRole | null): MobileTabItem[] {
