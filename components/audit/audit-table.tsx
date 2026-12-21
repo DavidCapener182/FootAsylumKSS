@@ -874,6 +874,12 @@ export function AuditTable({
 
   return (
     <div className="space-y-4">
+      {yearFilter && (
+        <label className="flex flex-wrap items-center gap-2 px-0.5 text-sm font-semibold text-slate-800 xl:hidden">
+          Audit year
+          {yearFilter}
+        </label>
+      )}
       {/* Mobile Sticky Controls */}
       <div className="xl:hidden sticky top-2 z-20 px-0.5">
         <div className={cn('mobile-sticky-shell rounded-2xl border px-3 py-2.5', mobileFiltersOpen && 'shadow-md')}>
@@ -882,7 +888,8 @@ export function AuditTable({
               variant="outline"
               size="sm"
               onClick={() => setMobileFiltersOpen((prev) => !prev)}
-              className="h-8 px-2.5 text-xs border-slate-200 bg-white/80"
+              aria-expanded={mobileFiltersOpen}
+              className="min-h-11 px-3 text-sm border-slate-200 bg-white/80"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 mr-1.5" />
               Filters
@@ -910,7 +917,6 @@ export function AuditTable({
                 onChange={(e) => setSearch(e.target.value)}
                 className="bg-white min-h-[var(--touch-target-min)]"
               />
-              {yearFilter}
               <Select value={area} onValueChange={setArea}>
                 <SelectTrigger className="w-full bg-white min-h-[var(--touch-target-min)]">
                   <SelectValue placeholder="Area" />

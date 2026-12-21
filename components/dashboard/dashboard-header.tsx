@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 
 export function DashboardHeader({ onGenerateReport, reportLoading }: {
-  onGenerateReport: () => void
+  onGenerateReport?: () => void
   reportLoading: boolean
 }) {
   return (
@@ -15,9 +15,9 @@ export function DashboardHeader({ onGenerateReport, reportLoading }: {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant="outline"><Link href="/reports">Reports <ArrowUpRight className="h-4 w-4" /></Link></Button>
-        <Button onClick={onGenerateReport} disabled={reportLoading}>
+        {onGenerateReport && <Button onClick={onGenerateReport} disabled={reportLoading}>
           <Download className="h-4 w-4" />{reportLoading ? 'Generating…' : 'Generate Summary'}
-        </Button>
+        </Button>}
       </div>
     </div>
   )

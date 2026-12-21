@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { auditRowsForYear } from '@/lib/audit/year-view'
-import { auditPairLabel } from '@/lib/audit/cycles'
+import { auditLabel, auditPairLabel } from '@/lib/audit/cycles'
 import { cycleRecords, type CycleRecord } from '@/lib/audit/cycle-records'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AuditTable, AuditRow } from './audit-table'
@@ -13,20 +13,21 @@ import { ClipboardCheck, Download, Map, TrendingUp, Trophy } from 'lucide-react'
 import { UserRole } from '@/lib/auth'
 
 interface AuditTrackerClientProps {
+  initialYear?: number
   history?: CycleRecord[]
   stores: AuditRow[]
   userRole: UserRole
 }
 
-export function AuditTrackerClient({ stores, userRole, history = [] }: AuditTrackerClientProps) {
+export function AuditTrackerClient({ stores, userRole, history = [], initialYear }: AuditTrackerClientProps) {
   const [activeView, setActiveView] = useState<'by-area' | 'league' | 'improved'>('by-area')
   const [areaFilter, setAreaFilter] = useState<string>('all')
   const currentYear = new Date().getFullYear()
-  const [year, setYear] = useState(currentYear)
   const years = useMemo(() => [...new Set([currentYear, currentYear + 1, ...cycleRecords(stores, history).map(record => record.audit_year)])].sort((a, b) => b - a), [stores, history, currentYear])
+  const [year, setYear] = useState(initialYear && years.includes(initialYear) ? initialYear : currentYear)
   const visibleStores = useMemo(() => auditRowsForYear(stores, history, year, currentYear), [stores, history, year, currentYear])
   const yearFilter = <select aria-label="Audit year" value={year} onChange={event => setYear(Number(event.target.value))}
-    className="min-h-[var(--touch-target-min)] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm sm:w-56 sm:shrink-0">
+    className="h-11 min-h-11 w-full max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base sm:w-56 sm:text-sm sm:shrink-0">
     {years.map(value => <option key={value} value={value}>{auditPairLabel(value)}</option>)}
   </select>
 
@@ -43,7 +44,7 @@ export function AuditTrackerClient({ stores, userRole, history = [] }: AuditTrac
               </div>
               <h1 className="workspace-title text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Audit Tracker</h1>
               <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
-                Track compliance scores, view audit history, and monitor network performance across Footasylum reporting areas.
+                Choose a year to see each store’s visits and scores.
               </p>
             </div>
             <form action="/api/reports/audits" method="GET" className="w-full sm:w-auto">
@@ -69,7 +70,7 @@ export function AuditTrackerClient({ stores, userRole, history = [] }: AuditTrac
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0 space-y-1">
                 <h2 className="text-lg font-bold text-slate-800 md:text-xl">Detailed Audit Reports</h2>
-                <p className="text-sm leading-5 text-slate-500">Switch between grouped area cards, latest rankings, and audit-to-audit movement.</p>
+                <p className="text-sm leading-5 text-slate-500">The first and second visits in {year} are recorded as {auditLabel(year, 1)} and {auditLabel(year, 2)}.</p>
               </div>
               <TabsList className="grid h-auto min-h-[44px] w-full min-w-0 grid-cols-3 rounded-2xl bg-slate-100 p-1 lg:w-auto lg:min-w-[500px] lg:rounded-xl">
                 <TabsTrigger

@@ -1,7 +1,7 @@
 import { loadAuditRevisitFollowUps } from '@/lib/audit/revisit-follow-up-server'
 import { z } from 'zod'
-import { isNewStoreFirstAudit } from '@/lib/audit/new-store-applicability'
-import { isWarehouseAuditRow } from '@/components/audit/audit-table-helpers'
+import { planningToday } from '@/lib/route-planning-round'
+import { dashboardAuditRound } from './audit-round'
 
 import type { DashboardData, RegionalCompliance } from '@/components/dashboard/dashboard-types'
 import { computeComplianceForecast, getFRAStatusFromDate } from '@/lib/compliance-forecast'
@@ -68,7 +68,7 @@ export async function getDashboardData(currentUserId: string): Promise<Dashboard
   return observeQuery('dashboard.workspace', async () => {
     const supabase = createClient()
     const now = new Date()
-    const today = now.toISOString().slice(0, 10)
+    const today = planningToday(now)
     const fourteenDays = new Date(now)
     fourteenDays.setDate(fourteenDays.getDate() + 14)
 
@@ -102,14 +102,9 @@ export async function getDashboardData(currentUserId: string): Promise<Dashboard
     const allActions = [...incidentActions, ...storeActions]
     const activeActions = allActions.filter((action) => !incompleteStatuses.has(action.status.toLowerCase()))
     const overdueActions = activeActions.filter((action) => action.due_date < today).length
-    const firstAuditStores = stores.filter((store) => !isNewStoreFirstAudit(store))
-    const firstAuditsRequired = firstAuditStores.length
-    const firstAuditsNotRequired = stores.length - firstAuditsRequired
-    const firstAuditsComplete = firstAuditStores.filter((store) => store.compliance_audit_1_date &&
-      (store.compliance_audit_1_overall_pct !== null || isWarehouseAuditRow(store))).length
-    const secondAuditsComplete = stores.filter((store) => store.compliance_audit_2_date && store.compliance_audit_2_overall_pct !== null).length
-    const awaitingSecondAudit = stores.filter((store) => store.compliance_audit_1_date && !store.compliance_audit_2_date).length
-    const secondAuditPlanned = stores.filter((store) => store.compliance_audit_1_date && !store.compliance_audit_2_date && store.compliance_audit_2_planned_date).length
+    const round = dashboardAuditRound(stores, today)
+    const { firstAuditsRequired, firstAuditsNotRequired, firstAuditsComplete, secondAuditsComplete, secondAuditPlanned } = round
+    const awaitingSecondAudit = round.storesNeedingSecondVisit.length
     const fraCounts = stores.reduce((counts, store) => {
       counts[getFRAStatusFromDate(store.fire_risk_assessment_date, now)] += 1
       return counts
@@ -156,6 +151,23 @@ export async function getDashboardData(currentUserId: string): Promise<Dashboard
       managerId: route.compliance_audit_2_assigned_manager_user_id,
     }))
 
+    // Retain the actual last score for risk assessment, but only show visit
+    // and revisit labels for the selected audit year.
+    const forecast = computeComplianceForecast(stores, { openIncidentsByStore, overdueActionsByStore, referenceDate: now })
+    const priorities = forecast.stores.map(store => {
+      const status = round.byId.get(store.storeId)
+      return {
+        ...store,
+        awaitingOpening: status?.awaitingOpening,
+        audit1Complete: status?.first,
+        audit2Complete: status?.second,
+        plannedDate: status?.nextPlanned ? store.plannedDate : null,
+        auditRevisitCompleted: Boolean(status?.currentAudit && store.auditRevisitCompleted),
+        auditRevisitRequired: Boolean(status?.currentAudit && store.auditRevisitRequired),
+        auditRevisitEvidenceHref: status?.currentAudit ? store.auditRevisitEvidenceHref : undefined,
+      }
+    })
+
     return {
       openIncidents,
       underInvestigation,
@@ -167,14 +179,21 @@ export async function getDashboardData(currentUserId: string): Promise<Dashboard
       recentActivity,
       plannedRoutes,
       personalPlannedRoutes: plannedRoutes.filter((route) => route.managerId === currentUserId),
-      storesNeedingSecondVisit: stores.filter((store) => store.compliance_audit_1_date && !store.compliance_audit_2_date),
+      storesNeedingSecondVisit: round.storesNeedingSecondVisit,
       auditStats: {
+        year: round.year,
+        awaitingOpening: round.awaitingOpening,
         totalStores,
         firstAuditsComplete,
         firstAuditsRequired,
         firstAuditsNotRequired,
         secondAuditsComplete,
-        totalAuditsComplete: stores.filter((store) => [store.compliance_audit_1_overall_pct, store.compliance_audit_2_overall_pct].some((score) => typeof score === 'number' && score >= 80) && ['up_to_date', 'due'].includes(getFRAStatusFromDate(store.fire_risk_assessment_date, now))).length,
+        totalAuditsComplete: stores.filter((store) => {
+          const status = round.byId.get(store.id)
+          return ((status?.first && (store.compliance_audit_1_overall_pct ?? 0) >= 80) ||
+            (status?.second && (store.compliance_audit_2_overall_pct ?? 0) >= 80)) &&
+            ['up_to_date', 'due'].includes(getFRAStatusFromDate(store.fire_risk_assessment_date, now))
+        }).length,
         firstAuditPercentage: firstAuditsRequired ? truncateToDecimals((firstAuditsComplete / firstAuditsRequired) * 100) : 0,
         secondAuditPercentage: totalStores ? truncateToDecimals((secondAuditsComplete / totalStores) * 100) : 0,
       },
@@ -186,7 +205,9 @@ export async function getDashboardData(currentUserId: string): Promise<Dashboard
       },
       combinedActionStats: { incidentOverdue: incidentActions.filter((action) => action.due_date < today && !incompleteStatuses.has(action.status.toLowerCase())).length, storeOverdue: overdueActionsByStore ? Object.values(overdueActionsByStore).reduce((sum, value) => sum + value, 0) : 0, totalOverdue: overdueActions },
       complianceTracking: {
-        noAuditStartedCount: stores.filter((store) => !store.compliance_audit_1_date && !store.compliance_audit_2_date).length,
+        noAuditStartedCount: round.noAuditStartedCount,
+        firstAuditUnplannedCount: round.firstAuditUnplannedCount,
+        firstAuditAvailableCount: round.firstAuditAvailableCount,
         audit1CompleteCount: firstAuditsComplete,
         audit2CompleteCount: secondAuditsComplete,
         awaitingSecondAuditCount: awaitingSecondAudit,
@@ -206,7 +227,7 @@ export async function getDashboardData(currentUserId: string): Promise<Dashboard
       },
       storesRequiringFRA: fraCounts.required + fraCounts.overdue,
       regionalCompliance,
-      complianceForecast: computeComplianceForecast(stores, { openIncidentsByStore, overdueActionsByStore, referenceDate: now }),
+      complianceForecast: { ...forecast, stores: priorities },
     }
   })
 }

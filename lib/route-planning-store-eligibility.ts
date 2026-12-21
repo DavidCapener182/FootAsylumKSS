@@ -1,5 +1,6 @@
 import { completedAuditRevisit, latestAuditForRevisit, type RevisitAuditStore } from '@/lib/audit/revisit-follow-up'
 export interface RoutePlanningAuditStatus extends RevisitAuditStore {
+  store_code?: string | null
   compliance_audit_1_date?: string | null
   compliance_audit_1_overall_pct?: number | null
   compliance_audit_2_date: string | null
@@ -27,7 +28,13 @@ export function canPlanAuditInYear(store: RoutePlanningAuditStatus, year: number
   const firstYear = Number(store.compliance_audit_1_date?.slice(0, 4))
   if (Math.max(firstYear, secondYear) > year) return false
   if (year > currentYear) {
-    // Open the following pair only after this year's second visit is recorded.
+    // Heywood and Middleton each had one unscored warehouse visit in 2026.
+    // They can be booked for the new round without inventing a second result.
+    if (year === 2027 && firstYear === 2026 && !store.compliance_audit_2_date &&
+      store.compliance_audit_1_overall_pct == null && ['WH003', 'WH004'].includes(store.store_code?.trim().toUpperCase() || '')) {
+      return true
+    }
+    // Other sites open for advance booking after their second result.
     return hasCompletedSecondAudit(store) && secondYear === year - 1
   }
   if (secondYear < year) return true

@@ -7,6 +7,7 @@ import { clampPercentage, percent, safeNumber, toneMap } from './dashboard-utils
 import { Panel, ProgressBar } from './panel'
 
 export function ComplianceProgressPanel({ data }: { data: DashboardData }) {
+  const year = data.auditStats?.year
   const totalStores = safeNumber(data.auditStats?.totalStores)
   const firstAuditsRequired = safeNumber(data.auditStats?.firstAuditsRequired, totalStores)
   const firstAuditsNotRequired = safeNumber(data.auditStats?.firstAuditsNotRequired)
@@ -18,12 +19,13 @@ export function ComplianceProgressPanel({ data }: { data: DashboardData }) {
   const fraDueSoon = safeNumber(data.fraStats?.due)
 
   return (
-    <Panel title="Compliance Progress" icon={Activity} actionLabel={`${totalStores} stores`}>
+    <Panel title={year ? `Audit progress · ${year}` : 'Compliance Progress'} icon={Activity} actionLabel={`${totalStores} stores`}>
       <div className="space-y-2.5 sm:space-y-4">
-        <ComplianceProgressRow label="Audit 1 Complete" value={audit1Complete} percentage={safeNumber(data.auditStats?.firstAuditPercentage, percent(audit1Complete, firstAuditsRequired))} tone="success" />
+        <ComplianceProgressRow label="First audits complete" value={audit1Complete} percentage={safeNumber(data.auditStats?.firstAuditPercentage, percent(audit1Complete, firstAuditsRequired))} tone="success" />
         {firstAuditsNotRequired > 0 && <p className="text-xs text-slate-500">{firstAuditsNotRequired} new stores excluded from Audit 1 requirements.</p>}
-        <ComplianceProgressRow label="Audit 2 Complete" value={audit2Complete} percentage={safeNumber(data.auditStats?.secondAuditPercentage, percent(audit2Complete, totalStores))} tone="success" />
-        <ComplianceProgressRow label="Awaiting Second Audit" value={awaitingSecondAudit} percentage={percent(awaitingSecondAudit, totalStores)} tone="info" />
+        {data.auditStats?.awaitingOpening?.map(name => <p key={name} className="text-xs text-slate-600">{name} is awaiting opening.</p>)}
+        <ComplianceProgressRow label="Second audits complete" value={audit2Complete} percentage={safeNumber(data.auditStats?.secondAuditPercentage, percent(audit2Complete, totalStores))} tone="success" />
+        <ComplianceProgressRow label="Awaiting a second audit" value={awaitingSecondAudit} percentage={percent(awaitingSecondAudit, totalStores)} tone="info" />
         <ComplianceProgressRow label="FRA Required" value={fraRequired} percentage={percent(fraRequired, totalStores)} tone="warning" />
         <ComplianceProgressRow label="FRA Overdue" value={fraOverdue} percentage={percent(fraOverdue, totalStores)} tone="danger" />
         <ComplianceProgressRow label="FRA Due Soon" value={fraDueSoon} percentage={percent(fraDueSoon, totalStores)} tone="warning" />

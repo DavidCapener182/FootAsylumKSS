@@ -49,6 +49,8 @@ export type DashboardData = {
   plannedRoutes?: Array<Record<string, unknown>>
   personalPlannedRoutes?: Array<Record<string, unknown>>
   auditStats?: {
+    year?: number
+    awaitingOpening?: string[]
     totalStores?: number
     firstAuditsRequired?: number
     firstAuditsNotRequired?: number
@@ -75,6 +77,8 @@ export type DashboardData = {
   }
   complianceTracking?: {
     noAuditStartedCount?: number
+    firstAuditUnplannedCount?: number
+    firstAuditAvailableCount?: number
     audit1CompleteCount?: number
     audit2CompleteCount?: number
     awaitingSecondAuditCount?: number

@@ -66,3 +66,26 @@ describe('shared route bookings', () => {
     expect(query.update).not.toHaveBeenCalled()
   })
 })
+
+it('allows both 2027 warehouse bookings without updating any 2026 result', async () => {
+  vi.useFakeTimers().setSystemTime(new Date('2026-12-21T12:00:00Z'))
+  try {
+    const sites = [free.id, booked.id].map((id, index) => ({
+      id, store_code: ['WH003', 'WH004'][index], compliance_audit_1_date: '2026-05-07',
+      compliance_audit_1_overall_pct: null, compliance_audit_2_date: null,
+      compliance_audit_2_overall_pct: null, compliance_audit_2_planned_date: null,
+    }))
+    state(sites)
+    expect(await bookRoute(sites.map(site => site.id), managerId, '2027-01-14')).toEqual({ success: true })
+    expect(query.update).toHaveBeenCalledTimes(2)
+    for (const [index, [changes]] of query.update.mock.calls.entries()) {
+      expect(changes).toEqual({
+        compliance_audit_2_assigned_manager_user_id: managerId,
+        compliance_audit_2_planned_date: '2027-01-14',
+        route_sequence: index + 1,
+      })
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})

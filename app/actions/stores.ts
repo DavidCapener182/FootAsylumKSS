@@ -130,7 +130,7 @@ export async function updateComplianceAudit2Tracking(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(plannedDate) || Number.isNaN(Date.parse(plannedDate)) || new Date(plannedDate).toISOString().slice(0, 10) !== plannedDate)
       return { error: 'Choose a valid visit date.' }
     const { data: store, error: readError } = await supabase.from('fa_stores')
-      .select('id,compliance_audit_1_date,compliance_audit_1_overall_pct,compliance_audit_1_pdf_path,compliance_audit_2_date,compliance_audit_2_overall_pct,compliance_audit_2_pdf_path,compliance_audit_3_date,compliance_audit_3_overall_pct,compliance_audit_3_pdf_path')
+      .select('id,store_code,compliance_audit_1_date,compliance_audit_1_overall_pct,compliance_audit_1_pdf_path,compliance_audit_2_date,compliance_audit_2_overall_pct,compliance_audit_2_pdf_path,compliance_audit_3_date,compliance_audit_3_overall_pct,compliance_audit_3_pdf_path')
       .eq('id', storeId).single()
     if (readError || !store) return { error: 'Unable to check this store before booking.' }
     const followUps = await loadAuditRevisitFollowUps([store])

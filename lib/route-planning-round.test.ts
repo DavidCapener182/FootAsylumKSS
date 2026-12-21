@@ -36,6 +36,18 @@ describe('shared planning rounds', () => {
     expect(availableForRoute({ ...done, compliance_audit_2_overall_pct: null }, 2027, 2026)).toBe(false)
     expect(availableForRoute({ ...failed, compliance_audit_2_planned_date: '2026-11-10' }, 2027, 2026)).toBe(false)
   })
+  it.each(['WH003', 'WH004'])('opens %s for the 2027 round without changing prior visits', store_code => {
+    const warehouse = {
+      store_code, compliance_audit_1_date: '2026-05-07', compliance_audit_1_overall_pct: null,
+      compliance_audit_2_date: null, compliance_audit_2_overall_pct: null, compliance_audit_2_planned_date: null,
+    }
+    expect(availableForRoute(warehouse, 2027, 2026)).toBe(true)
+    expect(availableForRoute({ ...warehouse, compliance_audit_2_planned_date: '2027-03-23' }, 2027, 2026)).toBe(false)
+    expect(availableForRoute({ ...warehouse, store_code: 'S0123' }, 2027, 2026)).toBe(false)
+    expect(availableForRoute({ ...warehouse, compliance_audit_1_date: null }, 2027, 2026)).toBe(false)
+    expect(availableForRoute({ ...warehouse, compliance_audit_1_date: '2027-05-07' }, 2028, 2027)).toBe(false)
+    expect(warehouse.compliance_audit_2_date).toBeNull()
+  })
   it('shows only the selected year’s revisits without resetting scores or hiding a later failure', () => {
     expect(revisitInYear(failed, 2026)).toBe(true)
     expect(revisitInYear(failed, 2027)).toBe(false)

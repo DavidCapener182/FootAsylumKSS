@@ -3,12 +3,12 @@ import { CheckSquare, ChevronRight, ClipboardList, Flame, Route } from 'lucide-r
 
 import { Panel } from './panel'
 
-export function QuickLinksPanel() {
+export function QuickLinksPanel({ canPlan, year }: { canPlan: boolean; year?: number }) {
   const links = [
-    { href: '/audit-tracker', title: 'Compliance Audits', description: 'Manage store audits', icon: ClipboardList },
+    { href: year ? `/audit-tracker?year=${year}` : '/audit-tracker', title: 'Compliance Audits', description: 'Review store audits', icon: ClipboardList },
     { href: '/fire-risk-assessment', title: 'Fire Risk Assessments', description: 'Manage FRAs', icon: Flame },
     { href: '/actions', title: 'Actions', description: 'View and manage actions', icon: CheckSquare },
-    { href: '/route-planning', title: 'Route Planning', description: 'Plan and manage visits', icon: Route },
+    ...(canPlan ? [{ href: year ? `/route-planning?year=${year}` : '/route-planning', title: 'Route Planning', description: 'Plan and manage visits', icon: Route }] : []),
   ]
 
   return (

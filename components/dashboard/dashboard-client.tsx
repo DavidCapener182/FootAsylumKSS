@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
+import type { UserRole } from '@/lib/auth'
+import { can } from '@/lib/role-capabilities'
 
 import { ComplianceByRegionPanel } from './compliance-by-region-panel'
 import { ComplianceProgressPanel } from './compliance-progress-panel'
@@ -23,11 +25,13 @@ const ReportModal = dynamic(
 
 interface DashboardClientProps {
   initialData: DashboardData
+  userRole: UserRole
   profileName?: string | null
 }
 
-export function DashboardClient({ initialData, profileName }: DashboardClientProps) {
-  const [data] = useState<DashboardData>(initialData)
+export function DashboardClient({ initialData, profileName, userRole }: DashboardClientProps) {
+  const data = initialData
+  const canPlan = can(userRole, 'manageRoutePlanning')
   const [isReportOpen, setIsReportOpen] = useState(false)
   const [reportLoading, setReportLoading] = useState(false)
   const [reportContent, setReportContent] = useState('')
@@ -64,7 +68,7 @@ export function DashboardClient({ initialData, profileName }: DashboardClientPro
 
   return (
     <>
-    <TodayMobile data={data} profileName={profileName} />
+    <TodayMobile data={data} profileName={profileName} userRole={userRole} />
     <div className="dashboard-workspace hidden min-h-full bg-slate-50 md:block">
       {isReportOpen ? (
         <ReportModal
@@ -77,12 +81,12 @@ export function DashboardClient({ initialData, profileName }: DashboardClientPro
         />
       ) : null}
 
-      <DashboardHeader onGenerateReport={handleGenerateReport} reportLoading={reportLoading} />
+      <DashboardHeader onGenerateReport={can(userRole, 'manageAudits') ? handleGenerateReport : undefined} reportLoading={reportLoading} />
 
       <div className="space-y-3 px-3 py-3 pb-28 sm:space-y-6 sm:px-6 sm:py-5 sm:pb-5 lg:px-8">
         <div className="overview-overview-grid">
           <KpiGrid data={data} />
-          <NeedsAttentionSection data={data} />
+          <NeedsAttentionSection data={data} canPlan={canPlan} />
         </div>
 
         <div className="grid gap-3 md:gap-6 xl:grid-cols-12">
@@ -105,7 +109,7 @@ export function DashboardClient({ initialData, profileName }: DashboardClientPro
             <ComplianceByRegionPanel data={data} />
           </div>
           <div className="xl:col-span-4">
-            <QuickLinksPanel />
+            <QuickLinksPanel canPlan={canPlan} year={data.auditStats?.year} />
           </div>
         </div>
       </div>

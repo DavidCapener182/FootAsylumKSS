@@ -29,7 +29,7 @@ async function getStoreAudits() {
   return stores.map(store => ({ ...store, audit_revisit_follow_up: followUps[store.id] }))
 }
 
-export default async function AuditTrackerPage() {
+export default async function AuditTrackerPage({ searchParams }: { searchParams?: { year?: string } }) {
   const { profile } = await requireRole(['admin', 'ops', 'client', 'readonly'])
   const stores = await getStoreAudits()
   const history: CycleRecord[] = []
@@ -47,6 +47,6 @@ export default async function AuditTrackerPage() {
   }
 
   return (
-    <AuditTrackerClient stores={stores as AuditRow[]} userRole={profile.role} history={history} />
+    <AuditTrackerClient key={searchParams?.year} initialYear={Number(searchParams?.year)} stores={stores as AuditRow[]} userRole={profile.role} history={history} />
   )
 }

@@ -81,6 +81,7 @@ function getPriorityAuditStatus(store: Record<string, unknown>) {
   const latestAuditScore = typeof store.latestAuditScore === 'number' ? store.latestAuditScore : null
   const hasPlannedVisit = Boolean(store.plannedDate)
 
+  if (store.awaitingOpening === true) return 'Awaiting opening'
   if (store.auditRevisitCompleted === true) return 'Revisit Complete'
   if (store.auditRevisitRequired === true || (store.auditRevisitRequired !== false && latestAuditScore !== null && latestAuditScore < 80)) {
     return hasPlannedVisit ? 'Revisit Planned' : 'Revisit Required'
@@ -88,7 +89,7 @@ function getPriorityAuditStatus(store: Record<string, unknown>) {
 
   if (store.audit2Complete === true) return 'Audit 2 Complete'
   if (store.audit1Complete === true) return hasPlannedVisit ? 'Audit 2 Planned' : 'Second Audit Required'
-  return 'Not Started'
+  return hasPlannedVisit ? 'First audit planned' : 'Not Started'
 }
 
 export function normalisePriorityStores(data: DashboardData): PriorityStore[] {
@@ -96,7 +97,11 @@ export function normalisePriorityStores(data: DashboardData): PriorityStore[] {
     ? data.complianceForecast.stores.map((storeValue) => {
         const store = (storeValue || {}) as Record<string, unknown>
         const drivers = Array.isArray(store.drivers) ? store.drivers.join(' ').toLowerCase() : ''
-        const fraStatus = drivers.includes('no in-date fra') || drivers.includes('fra') ? 'FRA Required' : 'FRA Up to Date'
+        const fraStatus = store.fraStatus === 'due' ? 'FRA due soon'
+          : store.fraStatus === 'overdue' ? 'FRA overdue'
+          : store.fraStatus === 'required' ? 'FRA Required'
+          : store.fraStatus === 'up_to_date' ? 'FRA Up to Date'
+          : drivers.includes('fra') ? 'FRA Required' : 'FRA Up to Date'
         return {
           id: String(store.storeId || store.id || store.storeName),
           name: String(store.storeName || store.name || 'Unknown Store'),

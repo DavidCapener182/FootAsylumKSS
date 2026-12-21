@@ -21,3 +21,21 @@ describe('mobile next route', () => {
   })
 })
 import React from 'react'
+
+it('opens the selected year, and only advertises visit tools to roles that can use them', () => {
+  const data = {
+    auditStats: { year: 2027, firstAuditsRequired: 69, firstAuditsComplete: 0 },
+    complianceTracking: { plannedRoutesCount: 57 },
+    personalPlannedRoutes: [personalRoute],
+  }
+  const admin = renderToStaticMarkup(<TodayMobile userRole="admin" data={data} />)
+  expect(admin).toContain('/audit-tracker?year=2027')
+  expect(admin).toContain('/route-planning?year=2027')
+  expect(admin).toContain('57 planned visits')
+  expect(admin).toContain('/audit-studio')
+  const readOnly = renderToStaticMarkup(<TodayMobile userRole="readonly" data={data} />)
+  expect(readOnly).toContain('/audit-tracker?year=2027')
+  expect(readOnly).not.toContain('/audit-studio')
+  expect(readOnly).not.toContain('/route-planning')
+  expect(readOnly).not.toContain('/incidents/new')
+})

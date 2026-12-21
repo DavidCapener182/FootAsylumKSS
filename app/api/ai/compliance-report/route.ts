@@ -565,6 +565,9 @@ export async function POST(request: NextRequest) {
         totalOverdue: Number(combinedActionStats?.totalOverdue || 0),
       },
       auditCompletion: {
+        auditYear: Number(auditStats?.year) || currentYear,
+        firstAuditsRequired: Number(auditStats?.firstAuditsRequired ?? auditStats?.totalStores ?? 0),
+        awaitingOpeningCount: Array.isArray(auditStats?.awaitingOpening) ? auditStats.awaitingOpening.length : 0,
         totalStores: Number(auditStats?.totalStores || 0),
         firstAuditsComplete: Number(auditStats?.firstAuditsComplete || 0),
         secondAuditsComplete: Number(auditStats?.secondAuditsComplete || 0),
@@ -574,6 +577,7 @@ export async function POST(request: NextRequest) {
       },
       complianceTracking: {
         noAuditStartedCount: Number(complianceTracking?.noAuditStartedCount || 0),
+        firstAuditUnplannedCount: Number(complianceTracking?.firstAuditUnplannedCount || 0),
         awaitingSecondAuditCount: Number(complianceTracking?.awaitingSecondAuditCount || 0),
         secondAuditPlannedCount: Number(complianceTracking?.secondAuditPlannedCount || 0),
         secondAuditUnplannedCount: Number(complianceTracking?.secondAuditUnplannedCount || 0),
@@ -610,7 +614,8 @@ export async function POST(request: NextRequest) {
       IMPORTANT CONTEXT:
       - Current date: ${currentDate}
       - Day of year: ${dayOfYear} (${currentYear})
-      - Audit cadence: Round 1 runs Jan-Jun, Round 2 runs Jul-Dec.
+      - Use auditCompletion.auditYear for audit progress. If the audit year is in the future, treat that round as upcoming.
+      - The first audit period runs January to June and the second runs July to December. Only count applicable stores in the first audit total.
       - Audits are unannounced and executed by KSS NW consultants.
       - Use all systems in your analysis: incidents, claims, incident actions, store actions, FRA status, audit progress, visit planning, and predictive risk.
       - The JSON includes dedicated "incidentsPage" and "actionsPage" snapshots built from the same data model as those pages.
