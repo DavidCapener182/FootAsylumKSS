@@ -403,7 +403,7 @@ export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
         window.innerWidth < 768
           ? Math.ceil(headerRef.current?.getBoundingClientRect().height || 0)
           : 0
-      root.style.setProperty('--mobile-header-height', `${headerHeight}px`)
+      root.style.setProperty('--measured-mobile-header-height', `${headerHeight}px`)
     }
 
     updateMobileHeaderHeight()
@@ -414,7 +414,8 @@ export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
         : null
 
     if (headerRef.current && resizeObserver) {
-      resizeObserver.observe(headerRef.current)
+      // The safe area changes padding without resizing the header's content.
+      resizeObserver.observe(headerRef.current, { box: 'border-box' })
     }
 
     window.addEventListener('resize', updateMobileHeaderHeight)
@@ -422,7 +423,7 @@ export function HeaderClient({ signOut, currentUser }: HeaderClientProps) {
     return () => {
       window.removeEventListener('resize', updateMobileHeaderHeight)
       resizeObserver?.disconnect()
-      root.style.setProperty('--mobile-header-height', '0px')
+      root.style.removeProperty('--measured-mobile-header-height')
     }
   }, [])
 

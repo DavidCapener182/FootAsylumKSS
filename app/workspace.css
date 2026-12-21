@@ -40,7 +40,6 @@
     .workspace-sidebar nav a, .workspace-sidebar nav button { padding-top: 9px; padding-bottom: 9px; }
   }
   @media (max-width: 767px) {
-    :root { --mobile-header-height: 131px; }
     .workspace-main { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
     .workspace-title { font-size: 1.85rem; }
   }
@@ -239,11 +238,14 @@
 
 /* Phone layouts prioritise the working area over repeated chrome. */
 @media screen and (max-width: 767px) {
-  /* Reserve the status bar plus a neutral buffer for the system's blurred edge.
-     HeaderClient measures the full padded height after hydration. */
-  :root { --mobile-header-height: calc(81px + env(safe-area-inset-top, 0px)); }
+  /* iOS can supply the status bar inset after the first layout. Reserve it
+     immediately, even while the last measurement still reflects a shorter bar. */
+  :root {
+    --mobile-safe-top: env(safe-area-inset-top, 0px);
+    --mobile-header-height: max(calc(81px + var(--mobile-safe-top)), var(--measured-mobile-header-height, 0px));
+  }
   .workspace-header {
-    padding-top: calc(env(safe-area-inset-top, 0px) + .75rem);
+    padding-top: calc(var(--mobile-safe-top) + .75rem);
     background: var(--workspace-ink);
   }
   .workspace-main { padding-top: calc(var(--mobile-header-height) + .75rem); padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }

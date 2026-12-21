@@ -259,6 +259,36 @@ test("a practical interview gap opens at its missing severity and can be exclude
   await expect.poll(() => audit.document.staffInterviews?.[0].answers.assembly?.askedThisVisit).toBe(false);
   expect(audit.document.staffInterviews?.[0].answers.assembly.outcome).toBe("Landmark omitted.");
 });
+test("a late phone status bar leaves Store visits and New audit clear of the menu", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only phones use the fixed workspace menu");
+  await page.setViewportSize({ width: 440, height: 956 });
+  await setup(page);
+
+  // The offline test shell has no signed-in menu. Recreate its fixed footprint
+  // and leave the initial measurement unchanged while the safe area grows.
+  await page.locator(".studio-library").evaluate(library => {
+    const header = document.createElement("header");
+    header.className = "workspace-header fixed inset-x-0 top-0 z-30 border-b";
+    header.appendChild(document.createElement("div")).style.height = "68px";
+    const main = document.createElement("main");
+    main.className = "workspace-main";
+    library.before(header, main);
+    main.append(library);
+    const root = document.documentElement.style;
+    root.setProperty("--measured-mobile-header-height", `${header.offsetHeight}px`);
+    root.setProperty("--mobile-safe-top", "62px");
+  });
+
+  const menu = page.locator(".workspace-header");
+  const menuBottom = await menu.evaluate(el => el.getBoundingClientRect().bottom);
+  expect(menuBottom).toBe(143);
+  for (const control of [page.getByRole("heading", { name: "Store visits" }), button(page, "New audit")]) {
+    expect(await control.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(menuBottom);
+  }
+  await button(page, "New audit").click();
+  await expect(page.getByLabel("Choose a store")).toBeVisible();
+});
+
 test("starting a practice visit fills the address, warns about duplicates and keeps publication separate", async ({
   page,
 }) => {
