@@ -44,9 +44,9 @@ describe('Optional staff sampling', () => {
     expect(interviewIssues(d,TEMPLATE)).toEqual([]);
     practical.checks.location.result='gap'; practical.checks.location.note='Incorrect location';
     const a=d.staffInterviews[0].answers.assembly;
-    expect(interviewIssues(d,TEMPLATE).find(i => i.message.includes('severity'))?.interviewTarget).toEqual({staffId:d.staffInterviews[0].id,topicId:'assembly',field:'severity'});
+    expect(interviewIssues(d,TEMPLATE).find(i => i.message.includes('choose what went wrong'))?.interviewTarget).toEqual({staffId:d.staffInterviews[0].id,topicId:'assembly',field:'severity'});
     a.gapSeverity='minor';
-    expect(interviewIssues(d,TEMPLATE).find(i => i.message.includes('severity'))?.interviewTarget.field).toBe('outcome');
+    expect(interviewIssues(d,TEMPLATE).find(i => i.message.includes('explain what the colleague missed'))?.interviewTarget.field).toBe('outcome');
     a.outcome='Brief and recheck';
     expect(staffDeduction(d,TEMPLATE,'06.03',2)).toBe(0.25);
     expect(completionIssues(TEMPLATE,d).some(i=>i.questionId==='06.03' && i.message.includes('action'))).toBe(true);

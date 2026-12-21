@@ -40,7 +40,7 @@ describe('Fixed staff deductions',()=>{
  it('keeps unasked understanding checks pending and requires severity, explanation and follow-up',()=>{
   const d=fixture();expect(questionEarned(d,TEMPLATE,'06.03',2)).toBe(0);
   delete d.staffInterviews![0].answers.height.gapSeverity;
-  expect(interviewIssues(d,TEMPLATE).some(i=>i.message.includes('severity'))).toBe(true);
+  expect(interviewIssues(d,TEMPLATE).some(i=>i.interviewTarget.topicId==='height' && i.interviewTarget.field==='severity')).toBe(true);
   expect(completionIssues(TEMPLATE,d).some(i=>i.questionId==='12.01' && i.message.includes('action'))).toBe(true);
  });
  it('preserves fractional scores and source answers across validation and storage round trips',()=>{

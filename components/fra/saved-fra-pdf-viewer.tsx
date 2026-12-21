@@ -1,10 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 
 /** Display the saved bytes without relying on an embedded browser PDF plug-in. */
-export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 1 }: { url: string; label?: string; initialPage?: number }) {
+export type PdfPageControls = { page: number; total: number; loading: boolean; goToPage: (page: number) => void }
+
+export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 1, renderControls }: {
+  url: string; label?: string; initialPage?: number; renderControls?: (controls: PdfPageControls) => ReactNode
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [page, setPage] = useState(initialPage)
@@ -65,6 +69,7 @@ export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 
   }, [pdf, page])
 
   return <section data-viewing-document={pdf && !error && !loading ? `${label} · page ${page} of ${pdf.numPages}` : undefined} aria-label={label} className="overflow-hidden rounded border bg-slate-100">
+    {renderControls ? renderControls({ page, total: pdf?.numPages || 0, loading, goToPage: setPage }) :
     <div className="sticky top-0 z-10 flex flex-wrap items-center justify-center gap-2 border-b bg-white p-3">
       <button type="button" className="min-h-11 touch-manipulation rounded border px-3 py-1 disabled:opacity-40" disabled={!pdf || page <= 1 || loading} onClick={() => setPage(page - 1)}>Previous page</button>
       <label className="flex items-center gap-2">Page
@@ -74,13 +79,13 @@ export function SavedFraPdfViewer({ url, label = "Saved FRA PDF", initialPage = 
         <span>of {pdf?.numPages || '…'}</span>
       </label>
       <button type="button" className="min-h-11 touch-manipulation rounded border px-3 py-1 disabled:opacity-40" disabled={!pdf || page >= pdf.numPages || loading} onClick={() => setPage(page + 1)}>Next page</button>
-    </div>
+    </div>}
     {error && <div role="alert" className="p-6 text-center text-red-800">
       <p>{error}</p>
       <button type="button" className="mt-3 rounded border px-4 py-2" onClick={() => setAttempt(attempt + 1)}>Retry PDF</button>
       <a href={url} target="_blank" rel="noopener noreferrer" className="ml-4 underline">Open PDF in a new tab</a>
     </div>}
-    <div className="relative min-h-64 max-h-[75vh] overflow-auto p-3" aria-busy={loading}>
+    <div key={renderControls ? page : undefined} className="relative min-h-64 max-h-[75vh] overflow-auto p-3" aria-busy={loading}>
       {loading && <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-white/80 text-sm">Loading saved PDF…</div>}
       <canvas ref={canvas} role="img" aria-label={`${label} page ${page}`} className={`mx-auto h-auto max-w-full bg-white shadow ${error ? 'invisible' : ''}`} />
     </div>

@@ -1,6 +1,8 @@
 import { toStoredInterviewDocument, fromStoredInterviewDocument, withCurrentInterviewScoring } from "./staff-interviews";
 import "server-only";
 import { shouldHideStore } from "@/lib/store-normalization";
+import { loadAuditRevisitFollowUps } from "@/lib/audit/revisit-follow-up-server";
+import { hasOutstandingBooking, requiresAuditRevisit } from "@/lib/route-planning-store-eligibility";
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
@@ -115,7 +117,11 @@ export async function bootstrap(user: { id: string; name: string }) {
   const [stores, audits, template, archived] = await Promise.all([
     client
       .from("fa_stores")
-      .select("id,store_name,store_code,address_line_1,city,postcode")
+      .select(`id,store_name,store_code,region,address_line_1,city,postcode,
+        compliance_audit_2_planned_date,compliance_audit_2_assigned_manager_user_id,route_sequence,
+        compliance_audit_1_date,compliance_audit_1_overall_pct,compliance_audit_1_pdf_path,
+        compliance_audit_2_date,compliance_audit_2_overall_pct,compliance_audit_2_pdf_path,
+        compliance_audit_3_date,compliance_audit_3_overall_pct,compliance_audit_3_pdf_path`)
       .eq("is_active", true)
       .order("store_name"),
     client
@@ -134,13 +140,26 @@ export async function bootstrap(user: { id: string; name: string }) {
   checked(stores.data, stores.error);
   checked(audits.data, audits.error);
   checked(template.data, template.error);
+  const visible = (stores.data || []).filter(s => !shouldHideStore(s));
+  // Only a failed audit on or after the booked date can need extra evidence
+  // to decide if the booking has been fulfilled. Use Route Planning's rule.
+  const followUps = await loadAuditRevisitFollowUps(visible.filter(s =>
+    s.compliance_audit_2_planned_date && s.compliance_audit_2_date && s.compliance_audit_2_date >= s.compliance_audit_2_planned_date &&
+    requiresAuditRevisit(s)
+  ));
   return {
     user,
     archivedAuditIds: (archived.data || []).map(a => a.audit_id),
-    stores: (stores.data || []).filter((s) => !shouldHideStore(s)).map((s) => ({
+    stores: visible.map((s) => ({
       id: s.id,
       store_name: s.store_name,
-      store_code: s.store_code,
+      store_code: s.store_code || "",
+      region: s.region,
+      ...(hasOutstandingBooking({ ...s, audit_revisit_follow_up: followUps[s.id] }) ? {
+        plannedDate: s.compliance_audit_2_planned_date,
+        routeSequence: s.route_sequence,
+        assignedToYou: s.compliance_audit_2_assigned_manager_user_id === user.id,
+      } : {}),
       address: [s.address_line_1, s.city, s.postcode]
         .filter(Boolean)
         .join(", "),
@@ -189,7 +208,7 @@ export async function createAudit(
   const document = validateDocument(
     withCurrentInterviewScoring(emptyDocument({
       storeName: store.store_name,
-      storeCode: store.store_code,
+      storeCode: store.store_code || "",
       address: input.address,
       auditor: input.auditor,
       visitDate: input.visitDate,

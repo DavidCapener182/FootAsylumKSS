@@ -43,12 +43,18 @@ export type SiteDetails = {
   responsibilities: string;
   previousReport: string;
   managerName?: string;
+  managerRole?: string;
   assemblyPoint?: string;
   assemblyPointEvidence?: string;
   evacuationProcedure?: string;
   evacuationAssistance?: string;
   firstAidArrangements?: string;
   incidentReporting?: string;
+  cleaningProducts?: string;
+  spillProcedure?: string;
+  contractorArrangements?: string;
+  deliveryControls?: string;
+  highStockControls?: string;
   localRisks?: string;
   inductionArrangements?: string;
 };
@@ -85,6 +91,7 @@ export type StaffInterview = {
   id: string;
   colleague: string;
   role: string;
+  supportingTopicIds?: string[];
   answers: Record<string, StaffInterviewAnswer>;
 };
 export type PreviousAction = {
@@ -105,6 +112,8 @@ export type AuditDocument = {
   previousActionReviews?: PreviousActionReview[];
   interviewScoringVersion?: "derived-v1" | "graded-v2";
   optionalStaffSampling?: boolean;
+  linkInterviewAnswers?: boolean;
+  managerMarks?: Partial<Record<keyof SiteDetails, "yes" | "no">>;
   staffInterviews?: StaffInterview[];
   site: SiteDetails;
   responses: Record<string, Response>;
@@ -172,6 +181,10 @@ export type StoreOption = {
   id: string;
   store_name: string;
   store_code: string;
+  region?: string | null;
+  plannedDate?: string | null;
+  routeSequence?: number | null;
+  assignedToYou?: boolean;
   address?: string | null;
 };
 export type StudioBootstrap = {

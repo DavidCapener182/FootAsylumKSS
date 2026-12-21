@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   getDraft,
   getFiles,
@@ -8,6 +8,7 @@ import {
   saveWithFiles,
   markFileSynced,
   draftKey,
+  prepareOffline,
 } from "./device-store";
 import { TEMPLATE, emptyDocument } from "./template";
 import type { DeviceDraft, LocalEvidence } from "./types";
@@ -29,6 +30,18 @@ function draft(userId: string): DeviceDraft {
   };
 }
 describe("Device evidence persistence", () => {
+  it("returns control if the offline app never finishes installing", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { serviceWorker: { register: async () => ({}), ready: new Promise(() => {}) } });
+    try {
+      const failure = expect(prepareOffline()).rejects.toThrow(/could not be installed/);
+      await vi.advanceTimersByTimeAsync(15000);
+      await failure;
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
   it("retains actual attachment bytes with their question reference and stable operation", async () => {
     const d = draft("owner-A"),
       file: LocalEvidence = {
@@ -83,4 +96,15 @@ it('cancelling removes only the chosen account draft and its evidence', async ()
   expect(await getFiles(a.userId,'audit')).toEqual([]);
   expect(await getDraft(b.userId,'audit')).toBeDefined();
   expect(await getFiles(b.userId,'audit')).toHaveLength(1);
+});
+it("reads only referenced attachments for this visit and account",async()=>{
+  const d=draft("reference-user");
+  const file = (id:string, auditId:string): LocalEvidence => ({
+    id,auditId,userId:d.userId,file:new Blob([id]),name:id,type:"image/jpeg",synced:false,
+  });
+  await saveWithFiles(d,[file("photo-a","audit"),file("photo-b","audit"),file("photo-c","different-store")]);
+  const refs=["photo-b","photo-c","missing"].map(id=>({id,caption:"",location:"",questionId:"04.01"}));
+  expect((await getFiles(d.userId,"audit",refs)).map(f=>f.id)).toEqual(["photo-b"]);
+  expect(await getFiles("other-user","audit",refs)).toEqual([]);
+  expect(await getFiles(d.userId,"audit",[])).toEqual([]);
 });

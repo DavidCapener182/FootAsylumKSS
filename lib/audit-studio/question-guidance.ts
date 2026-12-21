@@ -1,7 +1,7 @@
 /** Display guidance only: never prefilled into answers or changed in frozen reports. */
 export const QUESTION_NOTES_HINTS: Record<string, string> = {
   "04.01":
-    "Photo of the H&S noticeboard showing the policy statement on display. The current statement is dated 19 March 2026; an earlier version is out of date. Note where staff can find the full policy.",
+    "Photo of the health and safety noticeboard showing the policy statement on display. The current statement is dated 19 March 2026; an earlier version is out of date. Note where staff can find the full policy.",
   "04.02":
     "Close-up of the policy statement showing the signature and date. For the version check, select Yes for the current statement dated 19 March 2026; select No if it is dated before 19 March 2026. Note who holds the local H&S responsibilities.",
   "05.01":
@@ -51,7 +51,7 @@ export const QUESTION_NOTES_HINTS: Record<string, string> = {
   "10.02":
     "Photograph chemical labels and the storage area. Record any unlabelled containers, leaks, unsuitable storage or missing controls.",
   "10.03":
-    "Record the selected product and matching COSHH assessment and safety data sheet. Note where records are kept and what the user explained about safe use and spills.",
+    "Record the selected product and matching chemical safety assessment (COSHH) and safety data sheet. Note where records are kept and what the user explained about safe use and spills.",
   "11.07":
     "Check customer shelf and display heights, positioning, fixings, stability and edges. Photograph the location and any defect. Use applicable design or installation limits rather than assuming a universal shelf height. Record falling high-level items at 11.08 instead of deducting twice for the same defect.",
   "11.08":
@@ -93,7 +93,7 @@ export const QUESTION_NOTES_HINTS: Record<string, string> = {
   "15.03":
     "Close-up of door damage, seals or visible gaps, plus a wider photo identifying the door. Record the location and what was checked or could not be verified.",
   "15.04":
-    "Record the FRA date and reference, significant actions reviewed and their status. Attach relevant action or completion evidence and note anything outstanding.",
+    "Record the fire risk assessment date and reference, significant actions reviewed and their status. Attach relevant action or completion evidence and note anything outstanding.",
   "15.05":
     "Photograph combustible storage, electrical use or ignition sources checked. Record the location, observed hazard and controls or immediate action taken.",
   "15.06":
@@ -111,7 +111,7 @@ export const QUESTION_NOTES_HINTS: Record<string, string> = {
   "16.02":
     "Record the site water-risk assessment reference and checks it requires. Attach dated records and note missing checks, abnormal results and follow-up.",
   "16.03":
-    "Record the previous audit or FRA action reference. Take a fresh photo of the same area and explain whether the improvement is still effective.",
+    "Record the previous audit or fire risk assessment action reference. Take a fresh photo of the same area and explain whether the improvement is still effective.",
   "16.04":
     "List the areas visited and any areas not accessed. Photograph other significant risks and record the location, finding and follow-up needed.",
 };

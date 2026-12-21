@@ -1,6 +1,208 @@
+/* The audit has its own scroll area. Keep the app menu on the library and a
+   single set of controls in the editor, including the standalone offline shell. */
+.workspace-main:has(.audit-studio-editor) { padding: 0; overflow: hidden; }
+.main-content-wrapper:has(> .audit-studio-editor) { overflow: hidden; }
+.audit-studio-editor {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow: hidden;
+  overflow: clip;
+}
+.studio-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 13px max(10px, env(safe-area-inset-left));
+  background: var(--studio-dark);
+  color: white;
+  flex-shrink: 0;
+}
+.studio-toolbar button:focus-visible { outline-color: var(--studio-accent); }
+.studio-exit, .studio-save, .studio-review-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; flex-shrink: 0; border-radius: 9px; font-weight: 600; }
+.studio-exit { width: 44px; }
+.studio-identity { flex: 1; min-width: 0; }
+.studio-identity h1 { font-size: 17px; line-height: 1.35; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.studio-identity p { display: flex; align-items: center; gap: 7px; color: #d5e2d8; font-size: 12px; margin-top: 2px; }
+.studio-identity p span + span::before { content: '·'; margin-right: 7px; }
+.studio-save { color: #e5f4e8; padding: 7px 10px; font-size: 13px; }
+.studio-save[data-warning=true] { color: #ffdc92; background: #ffffff0c; }
+.studio-review-link { padding: 10px 15px; background: var(--studio-accent); color: var(--studio-dark); }
+.studio-progress { position: absolute; bottom: 0; left: 0; right: 0; height: 4px; background: #ffffff2b; }
+.studio-progress > span { display: block; height: 100%; background: var(--studio-accent); transition: width .18s; }
+.studio-body { display: flex; flex: 1; min-height: 0; }
+.studio-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; }
+.studio-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: 16px; }
+.studio-scroll:focus { outline: none; }
+.studio-content, .studio-footer > div { width: 100%; max-width: 922px; margin-inline: auto; padding-inline: clamp(16px,2.3vw,32px); }
+.studio-content { padding-block: 22px 30px; }
+.studio-heading { margin-bottom: 14px; }
+.studio-section-title { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.studio-section-title h2 { font-size: clamp(32px,3vw,40px); margin-top: 4px; text-wrap: balance; }
+.studio-section-count { flex-shrink: 0; text-align: right; }
+.studio-section-count b { display: block; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.studio-section-count span { color: var(--studio-text); font-size: 12px; }
+.studio-guide { font-size: 13px; }
+.studio-guide summary { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-weight: 600; color: #315d3d; }
+.studio-guide summary::-webkit-details-marker { display: none; }
+.studio-guide[open] summary svg:last-child { transform: rotate(180deg); }
+.studio-guide > div { font-size: 14px; line-height: 1.6; padding: 14px 16px; background: #e6eedf; border-radius: 10px; }
+.studio-guide p + p { margin-top: 8px; }
+.studio-sidebar { display: none; }
+.studio-index { height: 100%; display: flex; flex-direction: column; min-height: 0; background: white; }
+.studio-index-top { padding: 16px; border-bottom: 1px solid var(--studio-line); display: grid; gap: 10px; }
+.studio-index-stats { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--studio-text); }
+.studio-index-stats strong { font-weight: 650; color: var(--studio-ink); }
+.studio-index-top p { font-size: 12px; color: var(--studio-text); }
+.studio-index-top .studio-track { margin-top: -2px; }
+.studio-index-top .studio-input { padding-left: 36px; padding-right: 32px; }
+.studio-index-top .studio-search > svg { left: 12px; }
+.studio-index-items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 10px; scrollbar-width: thin; scrollbar-color: #bdc9bd transparent; }
+.studio-index-items button {
+  width: 100%;
+  padding: 10px;
+  min-height: 46px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.studio-index-items button + button { margin-top: 2px; }
+.studio-step, .studio-index-items small { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--studio-text); }
+.studio-index-items span:nth-child(2) { flex: 1; min-width: 0; }
+.studio-index-items button[aria-current] { background: #e5f5cc; color: #1a3e22; font-weight: 650; }
+.studio-index-bottom { padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--studio-line); }
+.studio-section-sheet .studio-sheet-header { padding-block: 16px; }
+.studio-footer { position: sticky; bottom: 0; z-index: 2; flex: none; background: white; border-top: 1px solid var(--studio-line); padding: 10px 0 max(10px,env(safe-area-inset-bottom)); }
+.studio-footer > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.studio-previous, .studio-section-button {
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.studio-previous { border: 1px solid #cbd5cc; }
+.studio-footer-caption { display: none; color: var(--studio-text); font-size: 13px; }
+.studio-footer .studio-primary { min-width: 105px; }
+@media (hover: hover) {
+  .studio-exit:hover, .studio-save:hover { background: #ffffff1a; }
+  .studio-index-items button:not([aria-current]):hover, .studio-previous:hover, .studio-section-button:hover { background: #f1f4ef; }
+}
+@media (min-width: 768px) {
+  .workspace-main .audit-studio-editor { height: calc(100dvh - 4rem); }
+  .studio-toolbar { padding: 12px 22px 15px 14px; }
+}
+@media (min-width: 960px) {
+  .studio-sidebar { display: block; width: clamp(266px, 21vw, 304px); flex: none; border-right: 1px solid var(--studio-line); }
+  .studio-index-items button { font-size: 13px; }
+  .studio-section-button { display: none; }
+  .studio-footer-caption { display: block; }
+}
+@media (max-width: 979px) {
+  .studio-identity .studio-meta { display: none; }
+}
 @media (max-width: 767px) {
-  .workspace-main:has(.audit-studio-editor) { padding: var(--mobile-header-height, 0px) 0 0; overflow-x: clip; overflow-y: visible; }
-  .main-content-wrapper:has(.audit-studio-editor), div:has(> .workspace-main .audit-studio-editor) { overflow-x: clip; overflow-y: visible; }
-  #audit-section-content, #audit-review-details { scroll-margin-top: calc(var(--mobile-header-height, 0px) + 112px); }
-  .audit-studio-editor input, .audit-studio-editor textarea, .audit-studio-editor select { min-width: 0; max-width: 100%; }
+  .workspace-header:has(+ .workspace-main .audit-studio-editor) { display: none; }
+  .workspace-main:has(.audit-studio-editor), .main-content-wrapper:has(> .audit-studio-editor) { border-radius: 0 !important; }
+  .studio-content, .studio-footer > div { padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
+  .studio-content { padding-top: 17px; }
+  .studio-heading { margin-bottom: 4px; padding-inline: 4px; }
+  .studio-section-title h2 { font-size: 30px; }
+  .studio-toolbar { gap: 5px; padding: calc(7px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 11px max(2px,env(safe-area-inset-left)); }
+  .studio-identity h1 { font-size: 16px; }
+  .studio-identity p { font-size: 11px; gap: 4px; }
+  .studio-identity p span + span::before { margin-right: 4px; }
+  .studio-review-link, .studio-save { font-size: 12px; padding-inline: 10px; }
+  .studio-save { flex-direction: column; min-width: 64px; font-size: 10px; padding: 4px; line-height: 1.2; gap: 4px; }
+  .studio-save > svg:last-child, .studio-review-link > svg { display: none; }
+  .studio-footer > div { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 6px; }
+  .studio-footer .studio-primary, .studio-footer .studio-previous, .studio-section-button { min-width: 0; padding-inline: 6px; gap: 5px; }
+}
+@media (max-width: 359px) {
+  .studio-identity p span:first-child { display: none; }
+  .studio-identity p span:last-child::before { content: none; }
+  .studio-toolbar { gap: 2px; }
+  .studio-footer > div { padding-inline: 8px; gap: 3px; }
+  .studio-footer button { font-size: 13px; gap: 2px; }
+}
+@media (max-height: 560px) {
+  .studio-index-top { grid-template-columns: 1fr 1fr; padding-block: 8px; align-items: center; gap: 6px; }
+  .studio-index-top .studio-search { grid-column: 1/-1; }
+  .studio-index-top > :is(p, .studio-track, .studio-index-stats) { display: none; }
+  .studio-index-bottom, .studio-footer { padding-block: 5px max(5px, env(safe-area-inset-bottom)); }
+  .studio-section-sheet .studio-sheet-header { padding-block: 8px; }
+  .studio-section-sheet .studio-sheet-header p { display: none; }
+}
+
+/* Give landscape phones and small tablets the whole screen during a visit.
+   Back returns to the library and restores the normal workspace navigation. */
+@media (min-width: 768px) and (max-width: 1199px), (min-width: 768px) and (max-height: 560px) {
+  .workspace-sidebar:has(~ div .audit-studio-editor), .workspace-header:has(+ .workspace-main .audit-studio-editor) { display: none; }
+  .workspace-sidebar ~ div:has(> .workspace-main .audit-studio-editor) { margin-left: 0; }
+  .main-content-wrapper:has(> .audit-studio-editor) { border-radius: 0 !important; }
+  .workspace-main .audit-studio-editor { height: 100dvh; }
+}
+@media (min-width: 560px) and (max-height: 560px) {
+  .studio-toolbar { padding: 4px max(12px,env(safe-area-inset-right)) 8px max(6px,env(safe-area-inset-left)); }
+  .studio-identity h1 { font-size: 16px; }
+  .studio-identity p { margin-top: 0; font-size: 11px; }
+  .studio-save, .studio-review-link { flex-direction: row; font-size: 13px; padding-block: 7px; }
+  .studio-content, .studio-footer > div { padding-inline: max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right)); }
+  .studio-content { padding-top: 10px; }
+  .studio-heading:not(:has(details[open])) { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .studio-heading:not(:has(details[open])) .studio-heading-actions { margin: 0; gap: 20px; }
+  .studio-section-title h2 { font-size: 25px; margin-top: 2px; }
+  .studio-section-count { display: none; }
+  .studio-check { --gutter: 16px; padding-block: 0; }
+  .studio-check > h3 { font-size: 16px; margin-bottom: 10px; }
+  .studio-answer { margin-bottom: 7px; }
+  .studio-answer button { min-height: 44px; padding-block: 6px; }
+  .studio-sheet-header { padding-block: 12px; }
+  .studio-sheet-header h2 { font-size: 24px; }
+  .studio-sheet-body { padding-block: 12px; }
+  .studio-sheet-footer { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
+}
+/* Only the questions should scroll. A focus or section jump can otherwise
+   scroll an ancestor even when its overflow is hidden. The interview and
+   tools sheets are portalled outside the editor, so anchor them separately. */
+.studio-sheet-header, .studio-sheet-footer, .studio-index-top, .studio-index-bottom {
+  flex: none;
+}
+@media (max-width: 1199px), (max-height: 560px) {
+  html:has(.audit-studio-editor), body:has(.audit-studio-editor) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .workspace-main .audit-studio-editor, .audit-studio-editor, .studio-surface.studio-sheet {
+    position: fixed;
+    top: var(--visit-viewport-top, 0px);
+    height: 100vh;
+    height: var(--visit-viewport-height, 100dvh);
+    overflow: hidden;
+    overflow: clip;
+  }
+  .audit-studio-editor { inset-inline: 0; z-index: 40; }
+  .studio-sheet-header, .studio-sheet-footer {
+    position: sticky;
+    z-index: 1;
+    background: white;
+  }
+  .studio-sheet-header { top: 0; }
+  .studio-sheet-footer { bottom: 0; }
+  .studio-index { flex: 1; height: auto; }
+  .studio-sheet-body, .studio-scroll, .studio-index-items { overscroll-behavior-y: contain; }
 }

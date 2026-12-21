@@ -1,4 +1,4 @@
-import type { DeviceDraft, LocalEvidence } from "./types";
+import type { DeviceDraft, EvidenceReference, LocalEvidence } from "./types";
 const DATABASE = "footasylum-audit-studio-v1";
 export function draftKey(userId: string, auditId: string) {
   return `${userId}:${auditId}`;
@@ -72,14 +72,30 @@ export function getDraft(userId: string, id: string) {
 }
 export function listDrafts(userId: string) {
   return transaction<DeviceDraft[]>(["drafts"], "readonly", (tx, set) => {
-    const r = tx.objectStore("drafts").getAll();
+    const r = tx.objectStore("drafts").getAll(IDBKeyRange.bound(draftKey(userId,""), draftKey(userId,"\uffff")));
     r.onsuccess = () =>
       set(r.result.filter((d: DeviceDraft) => d.userId === userId));
   });
 }
-export function getFiles(userId: string, id: string) {
+export function getFiles(userId: string, id: string, references?: EvidenceReference[]) {
+  if (references?.length === 0) return Promise.resolve<LocalEvidence[]>([]);
   return transaction<LocalEvidence[]>(["files"], "readonly", (tx, set) => {
-    const r = tx.objectStore("files").getAll();
+    const files = tx.objectStore("files");
+    // Mobile devices can hold hundreds of large photos. Normal editor reads
+    // only need the attachments referenced by the current version of the visit.
+    if (references) {
+      const matches: LocalEvidence[] = [];
+      set(matches);
+      for (const reference of references) {
+        const request = files.get(draftKey(userId,reference.id));
+        request.onsuccess = () => {
+          const file: LocalEvidence | undefined = request.result;
+          if (file?.userId === userId && file.auditId === id) matches.push(file);
+        };
+      }
+      return;
+    }
+    const r = files.getAll(IDBKeyRange.bound(draftKey(userId,""), draftKey(userId,"\uffff")));
     r.onsuccess = () =>
       set(
         r.result.filter(
@@ -111,10 +127,15 @@ export function markFileSynced(file: LocalEvidence) {
 export async function prepareOffline() {
   if (!("serviceWorker" in navigator))
     throw new Error("Offline preparation is unavailable in this browser.");
-  const registration = await navigator.serviceWorker.register("/sw.js", {
-    scope: "/",
-  });
-  await navigator.serviceWorker.ready;
+  // A failed service worker install can leave ready unresolved indefinitely.
+  // Do not leave a manual preparation blocking the editor or its exit button.
+  let installTimer: ReturnType<typeof setTimeout> | undefined;
+  const registration = await Promise.race([
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(() => navigator.serviceWorker.ready),
+    new Promise<never>((_, reject) => {
+      installTimer = setTimeout(() => reject(new Error("Offline files could not be installed. Stay online and retry.")), 15000);
+    }),
+  ]).finally(() => clearTimeout(installTimer));
   if (!registration.active)
     throw new Error("Offline files are still installing. Retry in a moment.");
   const assets = [
@@ -129,14 +150,15 @@ export async function prepareOffline() {
   await new Promise<void>((resolve, reject) => {
     const channel = new MessageChannel();
     const timer = setTimeout(
-      () =>
-        reject(
-          new Error("Offline preparation timed out. Stay online and retry."),
-        ),
+      () => {
+        channel.port1.close();
+        reject(new Error("Offline preparation timed out. Stay online and retry."));
+      },
       45000,
     );
     channel.port1.onmessage = (e) => {
       clearTimeout(timer);
+      channel.port1.close();
       if (e.data?.ok) resolve();
       else
         reject(

@@ -1,5 +1,7 @@
 import { practicalDefinition } from "./interview-practical";
+import { MANAGER_MARKS } from "./manager-questions";
 import { interviewPrompts } from "./staff-interviews";
+import { interviewTopics, SUPPORTING_COUNT } from "./interview-plan";
 import { z } from "zod";
 import type { StudioTemplate } from "./types";
 import {
@@ -35,8 +37,11 @@ export const documentSchema = z
     }).strict()).max(200).optional(),
     interviewScoringVersion: z.enum(["derived-v1", "graded-v2"]).optional(),
     optionalStaffSampling: z.boolean().optional(),
+    linkInterviewAnswers: z.boolean().optional(),
+    managerMarks: z.record(z.enum(["yes", "no"])).optional(),
     staffInterviews: z.array(z.object({
       id: z.string().uuid(), colleague: text, role: text,
+      supportingTopicIds: z.array(z.string().min(1).max(80)).max(SUPPORTING_COUNT).optional(),
       answers: z.record(z.object({ askedThisVisit: z.boolean().optional(), asked: text, reply: text, sampledRisk: z.boolean().optional(), gapSeverity: z.enum(["minor", "incorrect", "unsafe"]).optional(), assessment: z.enum(["understood", "gap", "not-applicable"]).nullable(), outcome: text, practical: z.object({version: z.literal("practical-v1"), optionalSampling: z.boolean().optional(), context: text, reference: text, checks: z.record(z.object({result: z.enum(["met", "gap", "na", "not-observed"]).nullable(), note: text}).strict())}).strict().optional() }).strict()),
     }).strict()).max(2).optional(),
     site: z
@@ -59,12 +64,18 @@ export const documentSchema = z
         responsibilities: text,
         previousReport: text,
         managerName: text.optional(),
+        managerRole: text.optional(),
         assemblyPoint: text.optional(),
         assemblyPointEvidence: text.optional(),
         evacuationProcedure: text.optional(),
         evacuationAssistance: text.optional(),
         firstAidArrangements: text.optional(),
         incidentReporting: text.optional(),
+        cleaningProducts: text.optional(),
+        spillProcedure: text.optional(),
+        contractorArrangements: text.optional(),
+        deliveryControls: text.optional(),
+        highStockControls: text.optional(),
         localRisks: text.optional(),
         inductionArrangements: text.optional(),
       })
@@ -125,6 +136,10 @@ export function validateDocument(value: unknown, template: StudioTemplate) {
   const ids = new Set(
     template.sections.flatMap((s) => s.checks.map((q) => q.id)),
   );
+  for (const key of Object.keys(doc.managerMarks || {})) {
+    const id = MANAGER_MARKS[key as keyof typeof MANAGER_MARKS];
+    if (!id || !ids.has(id)) throw new Error("Invalid manager check.");
+  }
   if (Object.keys(doc.responses).some((id) => !ids.has(id)))
     throw new Error("A question does not belong to this template version.");
   if (
@@ -137,6 +152,11 @@ export function validateDocument(value: unknown, template: StudioTemplate) {
     throw new Error("Duplicate evidence references.");
   const prompts = new Set(interviewPrompts(template).map(p => p.id as string));
   if (new Set((doc.staffInterviews || []).map(s => s.id)).size !== (doc.staffInterviews || []).length) throw new Error("Duplicate staff interview.");
+  const allocated = (doc.staffInterviews || []).flatMap(person => person.supportingTopicIds || []);
+  const { supporting } = interviewTopics(template);
+  if (new Set(allocated).size !== allocated.length || allocated.some(id => !supporting.some(p => p.id === id))) {
+    throw new Error("Supporting questions must be distinct and available for this template.");
+  }
   if ((doc.staffInterviews || []).some(s => Object.keys(s.answers).some(id => !prompts.has(id)))) throw new Error("Unknown staff interview question for this template.");
   for (const staff of doc.staffInterviews || []) for (const [id, a] of Object.entries(staff.answers)) {
     if (!a.practical) continue;

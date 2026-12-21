@@ -13,7 +13,7 @@ import path from "node:path";
 import type { AuditBundle, StudioQuestion } from "./types";
 import { scoreAudit, formatScore } from "./scoring";
 import { responseNotes } from "./practical-checks";
-import { MANAGER_QUESTION_GROUPS, managerReferenceNotes } from "./manager-questions";
+import { MANAGER_QUESTION_GROUPS, managerMarksFor, managerReferenceNotes } from "./manager-questions";
 
 const ink = rgb(0.08, 0.16, 0.12),
   muted = rgb(0.35, 0.39, 0.36),
@@ -42,6 +42,10 @@ export async function generateReport(
         [q.id, effectiveResponse(b.audit.document, b.template, q.id)],
       ))),
     };
+  const practice = !options.presentation && doc.purpose !== "store";
+  const hasManager = !!Object.keys(doc.managerMarks || {}).length || MANAGER_QUESTION_GROUPS.some(g => g.questions.some(q =>
+    !["staff", "maxStaff", "youngPersons", "responsibilities"].includes(q.key) && doc.site[q.key]?.trim(),
+  ));
   let page!: PDFPage,
     y = 0;
   const normalize = (s: string) =>
@@ -71,6 +75,7 @@ export async function generateReport(
     y = H - 65;
     page.drawRectangle({ x: M, y: H - 39, width: CW, height: 2, color: green });
     line("KSS / FOOTASYLUM     AUDIT STUDIO", M, H - 28, 8, bold, ink);
+    if (practice) line("PRACTICE AUDIT", W - M - bold.widthOfTextAtSize("PRACTICE AUDIT", 9), H - 28, 9, bold, red);
     line(title, M, y, 16, bold);
     y -= 24;
   };
@@ -178,8 +183,10 @@ export async function generateReport(
     const r = doc.responses[q.id];
     const awarded = questionEarned(b.audit.document, b.template, q.id, q.weight);
     const partial = awarded > 0 && awarded < q.weight;
-    const label = partial ? "Partial" :
-      !r.answer ? "Unanswered" : r.answer === "no"
+    // Points may be reduced by a fraction. The answer must still match the
+    // finding the auditor saw on the check and in the action list.
+    const managerOnly = isInterviewDerived(doc,q.id) && managerMarksFor(doc,q.id).length > 0 && !interviewEntries(doc,b.template,q.id).length;
+    const label = !r.answer ? "Unanswered" : r.answer === "no"
         ? "No"
         : r.answer === "na"
           ? "N/A"
@@ -208,9 +215,10 @@ export async function generateReport(
       height: height - 5,
       color,
     });
+    const badge = managerOnly ? `${label} · manager` : label;
     line(
-      label,
-      W - M - 52.5 - bold.widthOfTextAtSize(label, 10) / 2,
+      badge,
+      W - M - 52.5 - bold.widthOfTextAtSize(badge, 10) / 2,
       r.answer === "no" && !partial ? y - (height - 5) / 2 - 3 : y - 16,
       10,
       bold,
@@ -219,7 +227,7 @@ export async function generateReport(
     const points =
       r.answer === "na"
         ? "Excluded"
-        : `${awarded} / ${q.weight} points`;
+        : `${awarded} / ${q.weight} ${q.weight === 1 ? "point" : "points"}`;
     if (r.answer !== "no" || partial)
       line(
         points,
@@ -249,7 +257,7 @@ export async function generateReport(
         }
       };
       const questionLines = wrap(answer.asked || "Question not recorded", 9.5, bold, CW - 28);
-      const reply = answer.reply || "No separate spoken answer recorded. See the observed demonstration below.";
+      const reply = answer.reply || (answer.practical ? "See the observed demonstration below." : "No written answer recorded.");
       const replyLines = wrap(reply, 10, regular, CW - 28);
       // Keep the speaker, question and answer together for normal-length interviews.
       ensure(Math.min(570, 105 + questionLines.length * 14 + replyLines.length * 14));
@@ -580,6 +588,9 @@ export async function generateReport(
     );
     questionRow(q);
     if (responseNotes(r)) paragraph(responseNotes(r), 9);
+    if (staffDeduction(b.audit.document, b.template, q.id, q.weight) > 0 &&
+        managerMarksFor(doc,q.id).some(mark => mark.mark === "yes"))
+      paragraph("A colleague answered incorrectly. The check is No despite the manager’s Yes.", 9, bold, red);
     interviews(q.id, true);
     if (r.action.text) paragraph(
       `Action: ${r.action.text}\nOwner: ${r.action.owner} · Due: ${r.action.dueDate}`, 9,
@@ -613,7 +624,7 @@ export async function generateReport(
     if (s.page === 3) newPage("Site overview & audit checks");
     const sectionScore = score.sections.find((x) => x.page === s.page)!;
     sectionHeading(
-      `${String(s.page).padStart(2, "0")} / ${s.page === 3 && doc.site.managerName !== undefined ? "Store manager Q&A" : s.title}`,
+      `${String(s.page).padStart(2, "0")} / ${s.page === 3 && (hasManager || doc.site.managerName !== undefined) ? "Store manager Q&A" : s.title}`,
       s.checks.length
         ? `${sectionScore.earned}/${sectionScore.applicable} · ${formatScore(sectionScore.percentage)}`
         : "",
@@ -622,24 +633,29 @@ export async function generateReport(
     if (sectionScore.core && !options.presentation)
       paragraph("Core section · 70% target", 8, regular, muted);
     if (s.page === 3) {
-      const hasManager = MANAGER_QUESTION_GROUPS.some(g => g.questions.some(q =>
-        !["staff", "maxStaff", "youngPersons", "responsibilities"].includes(q.key) && doc.site[q.key]?.trim(),
-      ));
       paragraph(`Floors: ${doc.site.floors || "Not recorded"}    ·    Area: ${doc.site.area ? `${doc.site.area} ${doc.site.areaUnit}` : "Not recorded"}    ·    Exits: ${doc.site.exits || "Not recorded"}`, 9);
       if (hasManager) {
-        if (!options.presentation) paragraph("Manager's answers; verify against records and independent staff checks.", 8, regular, muted);
+        if (!options.presentation) paragraph("Check the manager’s replies against store records and independent staff answers.", 8, regular, muted);
         const labels: Record<string, string> = {
-          managerName: "Manager / role", staff: "Staff employed", maxStaff: "Maximum on shift",
+          managerName: "Manager’s name", managerRole: "Job title", staff: "Staff employed", maxStaff: "Maximum on shift",
           youngPersons: "Under 18s / arrangements", inductionArrangements: "Induction and supervision",
           assemblyPoint: "Assembly point", assemblyPointEvidence: "Location verified against",
           evacuationProcedure: "Action when the alarm sounds", evacuationAssistance: "Evacuation assistance",
           firstAidArrangements: "First-aid help and kit", incidentReporting: "Accidents and near misses",
+          cleaningProducts: "Cleaning products", spillProcedure: "Spills", contractorArrangements: "Contractors and visitors",
+          deliveryControls: "Moving deliveries while trading", highStockControls: "Retrieving stock from high shelves",
           localRisks: "Local risks and controls", responsibilities: "Safety checks and follow-up",
         };
         for (const group of MANAGER_QUESTION_GROUPS) {
+          if (!group.questions.some(q => doc.site[q.key]?.trim() || doc.managerMarks?.[q.key])) continue;
           ensure(75);
           paragraph(group.title, 9, bold);
-          for (const q of group.questions) detailRow(labels[q.key] || q.question, doc.site[q.key] || "Not recorded");
+          for (const q of group.questions) {
+            if (q.key === "managerRole" && !doc.site.managerRole?.trim()) continue;
+            const mark = doc.managerMarks?.[q.key];
+            const label = labels[q.key] || q.question;
+            detailRow(mark ? `${label} · ${mark === "yes" ? "Yes" : "No"}` : label, doc.site[q.key] || "Not recorded");
+          }
           y -= 7;
         }
       } else {
@@ -668,7 +684,14 @@ export async function generateReport(
     for (const q of s.checks) {
       const r = doc.responses[q.id];
       questionRow(q);
-      if (!options.presentation && isInterviewDerived(doc, q.id)) paragraph(r.answer === "na" ? "Not sampled this visit; excluded from the score." : "Answer calculated from the recorded staff interviews.", 8, regular, muted);
+      const marks = managerMarksFor(doc,q.id);
+      if (marks.length && isInterviewDerived(doc, q.id) && !interviewEntries(doc,b.template,q.id).length)
+        paragraph("Assessed with the store manager only. No staff answer was recorded for this check.", 9, bold, muted);
+      if (!options.presentation && isInterviewDerived(doc, q.id) && !marks.length) paragraph(r.answer === "na" ? "Not asked on this visit. Left out of the score." : "Answer from staff interviews.", 8, regular, muted);
+      for (const mark of marks)
+        paragraph(`Store manager Q&A · ${mark.title} · ${mark.mark === "yes" ? "Yes" : "No"}`, 9, regular, muted);
+      if (marks.some(m => m.mark === "yes") && staffDeduction(b.audit.document,b.template,q.id,q.weight)>0)
+        paragraph("The staff interview takes priority. The check is marked No.",9,bold,red);
       const notes = responseNotes(r);
       const managerNotes = managerReferenceNotes(doc.site, q.id);
       if (managerNotes && !options.presentation) paragraph("Manager's arrangements: see the Store manager Q&A in section 03.", 8, regular, muted);
@@ -678,7 +701,10 @@ export async function generateReport(
         sectionHeading(`${review.kind} · ${review.date || "Previous visit"}`, review.outcome === "improved" ? "Improved" : review.outcome === "not-improved" ? "Not improved" : review.outcome === "not-applicable" ? "Not applicable" : "Not checked", 0);
         paragraph(review.title, 9, bold);
         if (review.detail && review.detail !== review.title) paragraph(review.detail, 9);
-        if (review.note) detailRow("Review at this visit", review.note);
+        if (review.note) {
+          detailRow("Review at this visit", review.note);
+          y -= 12;
+        }
       }
       interviews(q.id);
       if (r.answer === "na") paragraph(`Reason: ${r.naReason}`);
@@ -725,7 +751,7 @@ export async function generateReport(
       }
       if (doc.signOff.unavailableReason)
         paragraph(
-          `Acknowledgement unavailable: ${doc.signOff.unavailableReason}`,
+          `${doc.signOff.representativeSignature ? "Store acknowledgement note" : "Acknowledgement unavailable"}: ${doc.signOff.unavailableReason}`,
         );
       await photos("sign-off");
     }

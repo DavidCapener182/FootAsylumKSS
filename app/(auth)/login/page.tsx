@@ -11,6 +11,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getSafeAuthRedirect } from '@/lib/auth-redirect'
 
+function signInProblem(message: string) {
+  return /failed to fetch|load failed|networkerror|network request failed|fetch failed/i.test(message)
+    ? 'We couldn’t reach the sign-in service. Check your internet or VPN connection, then choose Sign in again.'
+    : message
+}
+
 function LoginContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -43,7 +49,7 @@ function LoginContent() {
       })
 
       if (error) {
-        setError(error.message)
+        setError(signInProblem(error.message))
         setLoading(false)
         return
       }
@@ -57,8 +63,8 @@ function LoginContent() {
         setLoading(false)
       }
     } catch (err) {
-      console.error('Login error:', err)
-      setError('An unexpected error occurred. Please try again.')
+      const fallback = 'We couldn’t sign you in. Please try again.'
+      setError(err instanceof TypeError ? signInProblem(err.message) : fallback)
       setLoading(false)
     }
   }

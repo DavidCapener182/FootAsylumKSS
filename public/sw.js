@@ -1,5 +1,8 @@
 const SHELL_CACHE = 'fa-field-shell-v2'
 const STUDIO_CACHE = 'fa-audit-studio-shell-v1'
+// The two viewer modules are generic app code. Never put visited PDFs,
+// reference documents, audit API responses or photos in the shared cache.
+const PDF_VIEWER_MODULES = ['/pdfjs/pdf.min.mjs', '/pdfjs/pdf.worker.min.mjs']
 const SHELL_RESOURCES = ['/offline', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 const FIELD_DATABASE = 'footasylum-kss-field-data'
 const QUEUE_STORE = 'sync-queue'
@@ -21,7 +24,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(async () => (url.pathname.startsWith('/audit-studio') ? await caches.open(STUDIO_CACHE).then(c => c.match('/offline')) : null) || await caches.match('/offline')))
+    event.respondWith(fetch(request).catch(async () => (url.pathname.startsWith('/audit-studio') || url.pathname === '/offline' ? await caches.open(STUDIO_CACHE).then(c => c.match('/offline')) : null) || await caches.match('/offline')))
+    return
+  }
+  if (PDF_VIEWER_MODULES.includes(url.pathname)) {
+    event.respondWith(fetch(request).catch(async () => (await caches.open(STUDIO_CACHE)).match(url.pathname)))
     return
   }
   if (url.pathname.startsWith('/_next/static/')) {
@@ -84,10 +91,24 @@ self.addEventListener('message', event => {
    const response=await fetch('/offline', {cache:'reload'})
    if(!response.ok || response.redirected) throw new Error('Offline shell unavailable')
    const html=await response.clone().text()
-   await cache.put('/offline', response)
    const discovered=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1])
    const assets=[...new Set([...(event.data.assets||[]),...discovered])].map(p=>new URL(p,self.location.origin)).filter(u=>u.origin===self.location.origin && (u.pathname.startsWith('/_next/static/') || /\.(woff2?|css)$/.test(u.pathname)))
-   for(const asset of assets){const r=await fetch(asset.href,{cache:'reload'});if(!r.ok)throw new Error('Asset unavailable');await cache.put(asset.href,r)}
+   for (const asset of assets) {
+     // Next's content-hashed chunks are immutable across visits.
+     if (/[.-][0-9a-f]{8,}\./i.test(asset.pathname) && await cache.match(asset.href)) continue
+     const r = await fetch(asset.href, {cache:'reload'})
+     if (!r.ok || r.redirected) throw new Error('Asset unavailable')
+     await cache.put(asset.href,r)
+   }
+   for (const path of PDF_VIEWER_MODULES) {
+     const module = await fetch(path, {cache:'no-cache'})
+     if (!module.ok || module.redirected || !/javascript/i.test(module.headers.get('content-type') || '')) {
+       throw new Error('PDF viewer unavailable')
+     }
+     await cache.put(path, module)
+   }
+   // Keep the last working page if the connection drops mid-preparation.
+   await cache.put('/offline', response)
    event.ports[0]?.postMessage({ok:true})
   } catch {event.ports[0]?.postMessage({ok:false})}
  })())

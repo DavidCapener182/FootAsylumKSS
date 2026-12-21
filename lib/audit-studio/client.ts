@@ -8,7 +8,7 @@ import { makePreview } from "./preview";
 
 /** Cache evidence from an existing audit without rewriting newer local answers. */
 export async function cacheStoredEvidence(draft: DeviceDraft) {
-  const files = await getFiles(draft.userId, draft.bundle.audit.id);
+  const files = await getFiles(draft.userId, draft.bundle.audit.id, draft.document.evidence);
   const known = new Set(files.map((f) => f.id));
   const needed = draft.bundle.evidence.filter(
     (e) =>
@@ -58,8 +58,13 @@ export async function cacheStoredEvidence(draft: DeviceDraft) {
   const results = await Promise.allSettled([worker(), worker()]);
   for (const result of results)
     if (result.status === "rejected") throw result.reason;
-  return getFiles(draft.userId, draft.bundle.audit.id);
+  return getFiles(draft.userId, draft.bundle.audit.id, draft.document.evidence);
 }
+export const studioError = (e: unknown) =>
+  e instanceof Error
+    ? e.message
+    : "Something went wrong. Retry without closing this page.";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -115,7 +120,7 @@ export async function syncDraft(
       "This audit was completed on another device. Review the saved report.",
       409,
     );
-  const files = await getFiles(draft.userId, draft.bundle.audit.id);
+  const files = await getFiles(draft.userId, draft.bundle.audit.id, draft.document.evidence);
   const pending = files.filter(
     (f) => !f.synced && draft.document.evidence.some((e) => e.id === f.id),
   );

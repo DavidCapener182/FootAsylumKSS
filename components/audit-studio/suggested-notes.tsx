@@ -32,7 +32,7 @@ function Option({
         replacement
           ? notes
               .split("\n")
-              .map((line) => (line === text ? replacement : line))
+              .map(line => (line === text ? replacement : line))
               .join("\n")
           : toggleNote(notes, text, false),
       );
@@ -50,8 +50,8 @@ function Option({
             value={currentDate}
             disabled={disabled}
             className="min-h-11 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-base md:text-sm"
-            onInput={(e) => updateDate(e.currentTarget.value)}
-            onChange={(e) => updateDate(e.target.value)}
+            onInput={e => updateDate(e.currentTarget.value)}
+            onChange={e => updateDate(e.target.value)}
           />
         </label>
       )}
@@ -62,12 +62,10 @@ function Option({
           type="checkbox"
           checked={checked}
           disabled={disabled || !text}
-          onChange={(e) => onChange(toggleNote(notes, text, e.target.checked))}
+          onChange={e => onChange(toggleNote(notes, text, e.target.checked))}
           className="mt-1 h-4 w-4 shrink-0 accent-emerald-700"
         />
-        <span>
-          {text || preset.text.replace("{date}", "[select date above]")}
-        </span>
+        <span>{text || preset.text.replace("{date}", "[select date above]")}</span>
       </label>
     </div>
   );
@@ -89,7 +87,7 @@ export function SuggestedNotes({
   disabled?: boolean;
 }) {
   if (
-    version !== "hs-update-2026-09-19-v1" ||
+    !["hs-update-2026-09-19-v1", "hs-update-2026-09-20-v2", "hs-update-2026-09-20-v3"].includes(version) ||
     (answer !== "yes" && answer !== "no")
   )
     return null;
@@ -98,44 +96,43 @@ export function SuggestedNotes({
   const savedOptions = previouslySelectedNotes(questionId, answer, notes);
   const opposite = answer === "yes" ? "No - " : "Yes - ";
   return (
-    <details className="mb-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <summary className="min-h-6 cursor-pointer text-sm font-semibold">
-        Suggested {answer === "yes" ? "Yes" : "No"} notes
-      </summary>
-      <p className="mb-1 mt-2 text-xs leading-5 text-slate-500">
-        Tick what you checked to add it to Notes.
-      </p>
-      {notes.split("\n").some((line) => line.startsWith(opposite)) && (
-        <p role="status" className="mb-2 text-sm text-amber-800">
-          Notes include a {answer === "yes" ? "No" : "Yes"} statement. Review
-          the wording against your current answer.
+    <>
+      {notes.split("\n").some(line => line.startsWith(opposite)) && (
+        <p role="status" className="studio-notice mb-3">
+          Review your notes. They still include a {answer === "yes" ? "No" : "Yes"} statement.
         </p>
       )}
-      {options.map((preset) => (
-        <Option
-          key={`${questionId}:${answer}:${preset.text}`}
-          preset={preset}
-          notes={notes}
-          onChange={onChange}
-          disabled={disabled}
-        />
-      ))}
-      {savedOptions.length > 0 && (
-        <div className="mt-2 border-t border-slate-200 pt-2">
-          <p className="text-xs font-medium text-slate-500">
-            Previously selected wording
-          </p>
-          {savedOptions.map((preset) => (
-            <Option
-              key={`${questionId}:${answer}:saved:${preset.text}`}
-              preset={preset}
-              notes={notes}
-              onChange={onChange}
-              disabled={disabled}
-            />
-          ))}
-        </div>
-      )}
-    </details>
+      <details className="mb-3 rounded-lg border border-[var(--studio-line)] bg-[var(--studio-muted)] px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
+          Suggested {answer === "yes" ? "Yes" : "No"} notes
+        </summary>
+        <p className="mb-1 mt-2 text-xs leading-5 text-slate-500">
+          Tick what you checked to add it to Notes.
+        </p>
+        {options.map(preset => (
+          <Option
+            key={`${questionId}:${answer}:${preset.text}`}
+            preset={preset}
+            notes={notes}
+            onChange={onChange}
+            disabled={disabled}
+          />
+        ))}
+        {savedOptions.length > 0 && (
+          <div className="mt-2 border-t border-slate-200 pt-2">
+            <p className="text-xs font-medium text-slate-500">Previously selected wording</p>
+            {savedOptions.map(preset => (
+              <Option
+                key={`${questionId}:${answer}:saved:${preset.text}`}
+                preset={preset}
+                notes={notes}
+                onChange={onChange}
+                disabled={disabled}
+              />
+            ))}
+          </div>
+        )}
+      </details>
+    </>
   );
 }

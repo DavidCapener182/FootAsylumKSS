@@ -1,6 +1,6 @@
-import { questionEarned, staffDeduction, effectiveResponse, interviewNotes, interviewIssues, isInterviewDerived } from "./staff-interviews";
+import { answerBeforeDeductions, questionEarned, staffDeduction, effectiveResponse, interviewNotes, interviewIssues, isInterviewDerived } from "./staff-interviews";
 import { CORE_SECTIONS, LIFE_SAFETY_IDS } from "./template";
-import type { AuditDocument, ScoreResult, StaffInterviewTarget, StudioTemplate } from "./types";
+import type { AuditDocument, ScoreResult, SiteDetails, StaffInterviewTarget, StudioTemplate } from "./types";
 
 /** The same point calculation is used in the editor, finalisation and PDF. */
 export function scoreAudit(
@@ -27,7 +27,7 @@ export function scoreAudit(
       if (r.answer === "na") continue;
       applicable += q.weight;
       earned += questionEarned(document, template, q.id, q.weight);
-      if (staffDeduction(document, template, q.id, q.weight) > 0) recommendations.push(`${q.id}: follow up the recorded staff understanding gap.`);
+      if (staffDeduction(document, template, q.id, q.weight) > 0) recommendations.push(`${q.id}: go over the missed answer with staff and check again.`);
       if (!r.verified && LIFE_SAFETY_IDS.has(q.id)) unverified += q.weight;
       if (!r.verified && LIFE_SAFETY_IDS.has(q.id))
         pending.push(`${q.id}: safety evidence not verified`);
@@ -61,7 +61,7 @@ export function scoreAudit(
   const answered = sections.reduce((n, s) => n + s.answered, 0),
     total = template.sections.reduce((n, s) => n + s.checks.length, 0);
   if (answered < total)
-    pending.unshift(`${total - answered} scored questions are unanswered.`);
+    pending.unshift(`${total - answered} ${total - answered === 1 ? 'check is' : 'checks are'} unanswered.`);
   if (interviewIssues(document, template).some(issue => !document.optionalStaffSampling || (["severity", "outcome"].includes(issue.interviewTarget?.field || "") || issue.message.includes("a stopped demonstration must link"))))
     pending.push("Complete the recorded staff interviews and practical check details.");
   if (!applicable)
@@ -89,45 +89,63 @@ export function formatScore(n: number | null) {
   return n === null ? "N/A" : `${n.toFixed(2)}%`;
 }
 
-function reviewDetails(
-  template: StudioTemplate,
-  doc: AuditDocument,
-): Array<{ questionId: string; message: string; interviewTarget?: StaffInterviewTarget; recommended?: boolean }> {
-  const issues: Array<{ questionId: string; message: string; recommended?: boolean }> = [];
-  const add = (questionId: string, message: string, recommended = false) =>
-    issues.push({ questionId, message, recommended });
-  for (const field of [
-    "storeName",
-    "storeCode",
-    "address",
-    "visitDate",
-    "auditor",
-    "floors",
-    "exits",
-    "staff",
-    "maxStaff",
-    "enforcement",
-    "systems",
-    "responsibilities",
-  ] as const)
+export type ReviewDetail = {
+  questionId: string;
+  message: string;
+  interviewTarget?: StaffInterviewTarget;
+  siteField?: keyof SiteDetails;
+  checkField?: "note" | "naReason" | "text" | "owner" | "dueDate";
+  recommended?: boolean;
+};
+
+const sitePrompts = {
+  storeName: "Enter the store name.",
+  storeCode: "Enter the store code.",
+  address: "Add the site address.",
+  visitDate: "Choose the visit date.",
+  auditor: "Add the auditor’s name.",
+  floors: "Record which floors the store uses.",
+  exits: "Record the number of fire exits.",
+  staff: "Record how many people work at the store.",
+  maxStaff: "Record the maximum number of staff on a shift.",
+  enforcement: "Record any enforcement visits or notices.",
+  systems: "Describe which systems the store or landlord maintains.",
+  responsibilities: "Record who is responsible for safety checks.",
+};
+
+const actionLabels = { text: "action", owner: "owner", dueDate: "due date" };
+const actionList = new Intl.ListFormat("en-GB");
+
+export function reviewDetails(template: StudioTemplate, doc: AuditDocument): ReviewDetail[] {
+  const issues: ReviewDetail[] = [];
+  const add = (questionId: string, message: string, recommended = false, siteField?: keyof SiteDetails) =>
+    issues.push({ questionId, message, recommended, ...(siteField && { siteField }) });
+  for (const field of Object.keys(sitePrompts) as Array<keyof typeof sitePrompts>)
     if (!doc.site[field].trim())
       add(
         "site",
-        `Complete ${field.replace(/([A-Z])/g, " $1").toLowerCase()}.`,
+        sitePrompts[field],
         !["storeName", "storeCode", "address", "visitDate", "auditor"].includes(field),
+        field,
       );
   if (!doc.site.area.trim() && !doc.site.limitations.trim())
     add(
       "site",
       "Record the site area if available.",
       true,
+      "area",
     );
   for (const section of template.sections)
     for (const q of section.checks) {
       const r = effectiveResponse(doc, template, q.id);
-      if (doc.interviewScoringVersion === "graded-v2" && !isInterviewDerived(doc, q.id) && staffDeduction(doc, template, q.id, q.weight) > 0 && !["yes", "no"].includes(doc.responses[q.id]?.answer || "")) add(q.id, "Assess the store arrangements as Yes or No separately from the staff gap.");
+      if (doc.interviewScoringVersion === "graded-v2" && !isInterviewDerived(doc, q.id) && staffDeduction(doc, template, q.id, q.weight) > 0 && !["yes", "no"].includes(answerBeforeDeductions(doc, template, q.id).answer || "")) add(q.id, "Record what you saw in the store as well as the colleague’s answer.");
       if (!r?.answer) {
-        add(q.id, isInterviewDerived(doc, q.id) ? (q.id === "05.02" ? "Record staff understanding of two selected risks, or explain why this check was not sampled." : "Record the staff interview outcome, or explain why this check was not sampled.") : "Choose Yes, No or N/A.", isInterviewDerived(doc, q.id) && !!doc.optionalStaffSampling);
+        const interview = isInterviewDerived(doc, q.id);
+        const prompt = q.id === "05.02" ? (doc.linkInterviewAnswers && doc.optionalStaffSampling ?
+          "Ask the manager about deliveries and high shelves, then mark the answer." :
+          "Record what staff showed you for the two selected risks, or explain why you didn’t ask.") :
+          "Record the interview result or explain why you didn’t ask.";
+        add(q.id, interview ? prompt : "Choose Yes, No or N/A.", interview && !!doc.optionalStaffSampling);
         continue;
       }
       if (!r.verified && r.answer !== "no")
@@ -136,15 +154,16 @@ function reviewDetails(
           "Unverified evidence must be recorded as No, not Yes or N/A.",
         );
       if (r.answer === "na" && !r.naReason.trim())
-        add(q.id, "Explain why this check does not apply.", true);
+        issues.push({ questionId: q.id, message: "Explain why this check does not apply.", recommended: true, checkField:"naReason" });
       if (r.answer === "no" || staffDeduction(doc, template, q.id, q.weight) > 0) {
-        if (!r.note.trim() && !interviewNotes(doc, template, q.id).trim()) add(q.id, "Add a note explaining the finding.");
-        if (
-          !r.action.text.trim() ||
-          !r.action.owner.trim() ||
-          !r.action.dueDate
-        )
-          add(q.id, "Add the action, owner and due date.");
+        if (!r.note.trim() && !interviewNotes(doc, template, q.id).trim())
+          issues.push({ questionId: q.id, message:"Add a note explaining the finding.", checkField:"note" });
+        const missing = (["text","owner","dueDate"] as const).filter(field => !r.action[field].trim());
+        if (missing.length) {
+          const names = missing.length === 1 && missing[0] === "owner" ? "action owner" :
+            actionList.format(missing.map(field => actionLabels[field]));
+          issues.push({ questionId:q.id, message:`Add the ${names}.`, checkField:missing[0] });
+        }
       }
       if (
         r.danger &&
@@ -167,7 +186,7 @@ function reviewDetails(
   )
     add(
       "sign-off",
-      "Add the store representative and signature, or a reason acknowledgement was unavailable.",
+      "Add the store representative’s name and signature, or explain why they couldn’t sign.",
       true,
     );
   for(const review of doc.previousActionReviews || []) {

@@ -1,5 +1,6 @@
 import { completeAndPublishAudit } from '@/lib/audit-studio/complete-and-publish';
 import { auditReportFilename } from "@/lib/audit-studio/report-filename";
+import { visitGuideMedia } from "@/lib/audit-studio/guide-media";
 import {createAdminSupabaseClient} from "@/lib/supabase/admin";
 import {previousStoreActions, publishToStore} from "@/lib/audit-studio/store-records";
 import references from "@/lib/audit-studio/reference-documents.json";
@@ -45,6 +46,8 @@ async function dispatch(
         throw new StudioError("Request is too large.", 413);
     }
     const [resource, id, operation, evidenceId] = params.path;
+    if (resource === "guide" && req.method === "GET" && params.path.length === 2)
+      return await visitGuideMedia(id, req.headers.get("range"));
     let result: unknown;
     const body = async () => {
       const text = await req.text();
