@@ -221,16 +221,13 @@ export function validateEdit(d: FraDraft, value: unknown) {
     throw new StudioError("Keep the link to each original audit action.", 422);
   return edit;
 }
-export async function writeRevision(
-  d: FraDraft,
-  changes: Pick<FraDraft, "capture" | "review" | "signedOff">,
-) {
+export async function writeRevision(d: FraDraft, changes: Pick<FraDraft, "capture" | "review">) {
   if (d.signedOff) throw stale();
   const result = await db()
     .from("fa_fra_pilot_drafts")
     .update({
       capture: changes.capture,
-      review: { ...changes.review, signedOff: changes.signedOff },
+      review: changes.review,
       revision: d.revision + 1,
       updated_at: new Date().toISOString(),
     })

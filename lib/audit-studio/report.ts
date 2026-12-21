@@ -14,7 +14,7 @@ import type { AuditBundle, StudioQuestion } from "./types";
 import { AUDIT_PASS_MARK } from "../audit/thresholds";
 import { scoreAudit, formatScore } from "./scoring";
 import { responseNotes } from "./practical-checks";
-import { MANAGER_QUESTION_GROUPS, managerMarksFor, managerReferenceNotes } from "./manager-questions";
+import { MANAGER_QUESTION_GROUPS, managerMarksFor } from "./manager-questions";
 
 const ink = rgb(0.08, 0.16, 0.12),
   muted = rgb(0.35, 0.39, 0.36),
@@ -75,7 +75,7 @@ export async function generateReport(
     page = pdf.addPage([W, H]);
     y = H - 65;
     page.drawRectangle({ x: M, y: H - 39, width: CW, height: 2, color: green });
-    line("KSS / FOOTASYLUM     AUDIT STUDIO", M, H - 28, 8, bold, ink);
+    line("KSS / FOOTASYLUM     HEALTH & SAFETY", M, H - 28, 8, bold, ink);
     if (practice) line("PRACTICE AUDIT", W - M - bold.widthOfTextAtSize("PRACTICE AUDIT", 9), H - 28, 9, bold, red);
     line(title, M, y, 16, bold);
     y -= 24;
@@ -325,6 +325,9 @@ export async function generateReport(
     }
   };
   const attachments = new Map(b.evidence.map((e) => [e.id, e]));
+  const photoNumbers = new Map(doc.evidence
+    .filter(ref => attachments.get(ref.id)?.file_type !== "application/pdf")
+    .map((ref, index) => [ref.id, index + 1]));
   const supporting: Array<{ ref: string; name: string; bytes: Buffer }> = [];
   const supportingIds = new Set<string>();
   const photos = async (questionId: string, compact = false) => {
@@ -431,7 +434,9 @@ export async function generateReport(
         throw new Error(`Evidence integrity check failed: ${e.id}`);
       const label = options.presentation
         ? `Photo ${e.file_name.match(/photo-(\d+)/)?.[1] || ""} · ${questionId}`
-        : `${questionId} / ${e.id.slice(0, 8)} · ${e.file_name}`;
+        : e.file_type === "application/pdf"
+          ? `${questionId} · ${e.file_name}`
+          : `Photo ${photoNumbers.get(ref.id)} · ${/^\d{2}\.\d{2}$/.test(questionId) ? "Check " + questionId : "Store visit"}`;
       if (e.file_type === "application/pdf") {
         flush();
         if (!supportingIds.has(e.id)) {
@@ -519,14 +524,13 @@ export async function generateReport(
   detailRow("Prepared by", doc.site.auditor);
   detailRow("Visit date", doc.site.visitDate);
   detailRow("Store address", doc.site.address);
-  if (!options.presentation) detailRow("Template version", b.template.version);
-  if (b.audit.parent_id) detailRow("Revision of", b.audit.parent_id);
+  if (b.audit.parent_id) detailRow("Report status", "Revised assessment");
   y -= 12;
   heading("Result");
   paragraph(
     score.reasons.length
       ? score.reasons.join("\n")
-      : `Meets the ${AUDIT_PASS_MARK}% overall pass mark and 70% core-section targets. Complete the recorded actions.`,
+      : `Meets the ${AUDIT_PASS_MARK}% overall pass mark and 70% core-section targets.`,
     9,
   );
   heading("Section scores");
@@ -593,7 +597,7 @@ export async function generateReport(
     if (responseNotes(r)) paragraph(responseNotes(r), 9);
     if (staffDeduction(b.audit.document, b.template, q.id, q.weight) > 0 &&
         managerMarksFor(doc,q.id).some(mark => mark.mark === "yes"))
-      paragraph("A colleague answered incorrectly. The check is No despite the manager’s Yes.", 9, bold, red);
+      paragraph("A colleague could not demonstrate the understanding described by the manager.", 9, bold, red);
     interviews(q.id, true);
     if (r.action.text) paragraph(
       `Action: ${r.action.text}\nOwner: ${r.action.owner} · Due: ${r.action.dueDate}`, 9,
@@ -639,7 +643,6 @@ export async function generateReport(
     if (s.page === 3) {
       paragraph(`Floors: ${doc.site.floors || "Not recorded"}    ·    Area: ${doc.site.area ? `${doc.site.area} ${doc.site.areaUnit}` : "Not recorded"}    ·    Exits: ${doc.site.exits || "Not recorded"}`, 9);
       if (hasManager) {
-        if (!options.presentation) paragraph("Check the manager’s replies against store records and independent staff answers.", 8, regular, muted);
         const labels: Record<string, string> = {
           managerName: "Manager’s name", managerRole: "Job title", staff: "Staff employed", maxStaff: "Maximum on shift",
           youngPersons: "Under 18s / arrangements", inductionArrangements: "Induction and supervision",
@@ -695,10 +698,8 @@ export async function generateReport(
       for (const mark of marks)
         paragraph(`Store manager Q&A · ${mark.title} · ${mark.mark === "yes" ? "Yes" : "No"}`, 9, regular, muted);
       if (marks.some(m => m.mark === "yes") && staffDeduction(b.audit.document,b.template,q.id,q.weight)>0)
-        paragraph("The staff interview takes priority. The check is marked No.",9,bold,red);
+        paragraph("The staff response differed from the manager’s account.",9,bold,red);
       const notes = responseNotes(r);
-      const managerNotes = managerReferenceNotes(doc.site, q.id);
-      if (managerNotes && !options.presentation) paragraph("Manager's arrangements: see the Store manager Q&A in section 03.", 8, regular, muted);
       if (notes) paragraph(notes);
       if (q.id === "16.03") for (const review of doc.previousActionReviews || []) {
         ensure(100);
@@ -801,6 +802,6 @@ export async function generateReport(
   });
   pdf.setTitle(`${doc.site.storeName} — ${options.presentation ? "Proposed H&S Audit" : "H&S Audit"}`);
   pdf.setAuthor("KSS / Footasylum");
-  pdf.setSubject(b.template.version);
+  pdf.setSubject("Health and safety audit");
   return Buffer.from(await pdf.save());
 }

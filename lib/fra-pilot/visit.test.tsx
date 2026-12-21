@@ -306,6 +306,29 @@ describe("Completed H&S visit to FRA", () => {
     d.review.actions[0].include = false;
     expect(reviewIssues(d)).toContainEqual(expect.objectContaining({ id: "action-0" }));
   });
+  it("prints the H&S question before its answer in the sections and in findings", () => {
+    const b = fixture();
+    b.audit.document.responses["15.01"] = { ...emptyResponse(), answer: "no", note: "Observed obstruction" };
+    b.audit.document.responses["07.06"] = { ...emptyResponse(), answer: "yes" };
+    const d = draft(b);
+    const html = render(d);
+    for (const [id, result] of [
+      ["15.01", "No"],
+      ["07.06", "Yes"],
+    ]) {
+      const title = d.source.rows.find((row) => row.id === id)!.title;
+      const rows = html.split(`${id}</th><td><div>`).slice(1);
+      expect(rows.length).toBeGreaterThanOrEqual(result === "No" ? 2 : 1);
+      for (const block of rows) {
+        const text = block
+          .split("</td>")[0]
+          .replace(/<[^>]+>/g, "")
+          .replace(/&amp;/g, "&")
+          .replace(/&#x27;/g, "'");
+        expect(text.startsWith(title + result)).toBe(true);
+      }
+    }
+  });
   it("uses the existing cover, limitations, six travel tables, occupancy and both flow diagrams", () => {
     const b = fixture(),
       d = draft(b);
@@ -328,9 +351,12 @@ describe("Completed H&S visit to FRA", () => {
       "~200 people",
       "emergency-evacuation-flow.png",
       "fire-safety-responsibilities-flow.png",
-      "Not issued",
     ])
       expect(html).toContain(key);
+    expect(html).not.toMatch(
+      /not issued|review copy|internal review|report template|template version|source revision|before issue/i,
+    );
+    expect(html).not.toContain(d.source.auditId);
     expect(html).not.toContain("permitted open and free access");
     expect(html).not.toContain("Regulatory Reform (Fire Safety) Order 2005");
     d.capture.facts.jurisdiction = { ...emptyFact(), value: "Wales" };

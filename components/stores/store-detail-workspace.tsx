@@ -6,7 +6,10 @@ import { WorkspaceMetrics } from '@/components/product/workspace-metrics'
 import Link from 'next/link'
 import { isHistoricalStoreAction } from '@/lib/actions/action-history'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { getFRAPDFDownloadUrl } from '@/app/actions/fra-pdfs'
+import { PDFViewerModal } from '@/components/shared/pdf-viewer-modal'
+import { SavedFraPdfViewer } from '@/components/fra/saved-fra-pdf-viewer'
 import { format } from 'date-fns'
 import {
   StoreCrmDisplayContact,
@@ -115,6 +118,13 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
   const router = useRouter()
   const [activeTab, setActiveTab] = useState(initialTab)
   const [storeActionsModalOpen, setStoreActionsModalOpen] = useState(false)
+  const [fraOpen, setFraOpen] = useState(false)
+  const getFraUrl = useCallback(() => getFRAPDFDownloadUrl(null, undefined, store.id), [store.id])
+  const openFra = store.fire_risk_assessment_pdf_path && (
+    <Button type="button" variant="outline" className="mt-3 min-h-11 w-full px-2 text-xs sm:w-auto" onClick={() => setFraOpen(true)}>
+      Open FRA PDF
+    </Button>
+  )
   const [actionsMessage, setActionsMessage] = useState<string | null>(null)
 
   const ongoingIncidents = useMemo(
@@ -196,6 +206,7 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
     fire_risk_assessment_notes: store.fire_risk_assessment_notes || null,
     fire_risk_assessment_pct: store.fire_risk_assessment_pct ?? null,
     fire_risk_assessment_rating: store.fire_risk_assessment_rating || null,
+    has_signed_studio_fra: store.has_signed_studio_fra,
   })
   const fraStatus = getFRAStatus(store.fire_risk_assessment_date || null, needsFRA)
   const fraDaysUntilDue = getDaysUntilDue(store.fire_risk_assessment_date || null)
@@ -403,6 +414,9 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Fire Risk Assessment</p>
                   <div className="mt-2">{renderFRAStatusBadge(fraStatus, fraDaysUntilDue)}</div>
+                  {store.fire_risk_assessment_date && (
+                    <p className="mt-2 text-xs text-slate-600">{formatActionDate(store.fire_risk_assessment_date)}</p>
+                  )}
                   <p className="mt-2 hidden text-sm text-slate-500 sm:block">
                     {fraStatus === 'required'
                       ? 'No FRA has been recorded after audit activity.'
@@ -411,8 +425,9 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
                         : 'No review date available.'}
                   </p>
                 </div>
-                <Flame className="h-6 w-6 text-orange-400 sm:h-8 sm:w-8" />
+                <Flame className="hidden h-8 w-8 text-orange-400 sm:block" />
               </div>
+              {openFra}
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
@@ -777,15 +792,16 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 sm:p-4">
                 <p className="text-xs uppercase tracking-wide text-slate-500">Fire Risk Assessment</p>
                 <p className="mt-1 text-2xl font-bold text-slate-900">
-                  {typeof store.fire_risk_assessment_pct === 'number'
+                  {store.fire_risk_assessment_rating || (typeof store.fire_risk_assessment_pct === 'number'
                     ? `${store.fire_risk_assessment_pct.toFixed(2)}%`
-                    : '—'}
+                    : '—')}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   {store.fire_risk_assessment_date
                     ? format(new Date(store.fire_risk_assessment_date), 'dd MMM yyyy')
                     : 'No FRA date logged'}
                 </p>
+                {openFra}
               </div>
 
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 sm:p-4">
@@ -808,6 +824,16 @@ export function StoreDetailWorkspace({ store, incidents, actions, userRole, crmD
         </div>
       ) : null}
 
+      {fraOpen && (
+        <PDFViewerModal
+          open={fraOpen}
+          onOpenChange={setFraOpen}
+          title={`Fire Risk Assessment - ${store.store_name}`}
+          pdfUrl={null}
+          getDownloadUrl={getFraUrl}
+          renderPdf={url => <SavedFraPdfViewer url={url} />}
+        />
+      )}
       <StoreActionsModal
         open={storeActionsModalOpen}
         onOpenChange={setStoreActionsModalOpen}

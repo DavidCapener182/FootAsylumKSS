@@ -15,6 +15,7 @@ import { useToast } from '@/hooks/use-toast'
 interface FRATrackerClientProps {
   stores: FRARow[]
   userRole: UserRole
+  initialStoreId?: string
 }
 
 type FRAAttentionStatus = 'overdue' | 'required' | 'due'
@@ -34,8 +35,11 @@ function getDownloadFileName(response: Response, fallback: string): string {
   }
 }
 
-export function FRATrackerClient({ stores, userRole }: FRATrackerClientProps) {
-  const [activeView, setActiveView] = useState<'required' | 'completed'>('required')
+export function FRATrackerClient({ stores, userRole, initialStoreId }: FRATrackerClientProps) {
+  const initialStore = stores.find(row => row.id === initialStoreId)
+  const showCompleted = initialStore && getFRAStatus(initialStore.fire_risk_assessment_date, storeNeedsFRA(initialStore)) === 'up_to_date'
+  const [activeView, setActiveView] = useState<'required' | 'completed'>(showCompleted ? 'completed' : 'required')
+  const [initialSearch, setInitialSearch] = useState(initialStore?.store_code || initialStore?.store_name || '')
   const [areaFilter, setAreaFilter] = useState<string>('all')
   const [isDownloadingAll, setIsDownloadingAll] = useState(false)
   const { toast } = useToast()
@@ -270,8 +274,11 @@ export function FRATrackerClient({ stores, userRole }: FRATrackerClientProps) {
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:rounded-3xl">
-        <Tabs value={activeView} onValueChange={(value) => setActiveView(value as 'required' | 'completed')} className="w-full">
+      <div id="fra-tracker" className="scroll-mt-28 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:rounded-3xl">
+        <Tabs value={activeView} onValueChange={(value) => {
+          setInitialSearch('')
+          setActiveView(value as 'required' | 'completed')
+        }} className="w-full">
           <div className="border-b border-slate-100 p-3 sm:p-4 md:p-6">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="space-y-1">
@@ -299,11 +306,12 @@ export function FRATrackerClient({ stores, userRole }: FRATrackerClientProps) {
 
           <div className="p-3 sm:p-4 md:p-6">
             <TabsContent value="required" className="mt-0">
-              <FRATable rows={stores} userRole={userRole} areaFilter={areaFilter} onAreaFilterChange={setAreaFilter} />
+              <FRATable initialSearch={initialSearch} rows={stores} userRole={userRole} areaFilter={areaFilter} onAreaFilterChange={setAreaFilter} />
             </TabsContent>
 
             <TabsContent value="completed" className="mt-0">
               <FRACompletedTable
+                initialSearch={initialSearch}
                 rows={stores}
                 areaFilter={areaFilter}
                 onAreaFilterChange={setAreaFilter}

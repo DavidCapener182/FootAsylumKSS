@@ -168,13 +168,6 @@ function sourceRows({ audit, template }: AuditBundle) {
         danger: a.danger,
         finding: !staffOnly && (a.answer === "no" || a.danger || !a.verified),
         unverified: !a.verified,
-        detail: [
-          (staffOnly ? "Training recommendation" : outcome) + " · " + q.question,
-          notes,
-          clash && "The staff answer differs from the manager’s assessment.",
-        ]
-          .filter(Boolean)
-          .join("\n"),
       };
     }),
   );

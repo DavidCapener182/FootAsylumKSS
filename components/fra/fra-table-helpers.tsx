@@ -41,6 +41,7 @@ export interface FRARow {
   fire_risk_assessment_pct: number | null
   fire_risk_assessment_rating?: string | null
   fire_risk_assessment_instance_id?: string | null
+  has_signed_studio_fra?: boolean
 }
 
 export type FRAStatus = 'up_to_date' | 'due' | 'overdue' | 'not_required' | 'required'
@@ -159,5 +160,8 @@ export function fraRiskRatingBadge(value: string | null | undefined) {
  * Only active stores with at least one completed H&S audit need an FRA.
  */
 export function storeNeedsFRA(row: FRARow): boolean {
-  return row.is_active && Boolean(row.compliance_audit_1_date || row.compliance_audit_2_date)
+  // A signed Studio report already has a completed H&S source, even while
+  // the store's annual H&S slots are waiting to be populated.
+  return row.is_active && Boolean(row.compliance_audit_1_date || row.compliance_audit_2_date ||
+    (row.has_signed_studio_fra && row.fire_risk_assessment_date && row.fire_risk_assessment_pdf_path))
 }

@@ -102,7 +102,9 @@ function PublishedReport({
       {visitFraEnabled() && store && bundle.audit.document.fraCapture && (
         <div className="space-y-2 rounded-xl bg-[#edf4e8] p-3">
           <strong>Fire risk assessment</strong>
-          <p>Check the answers, photos and recommendations before signing the separate FRA.</p>
+          {!(bundle.fraDraft && "signed" in bundle.fraDraft && bundle.fraDraft.signed) && (
+            <p>Review the answers, photos and recommendations. Signing the FRA updates the tracker and saves the PDF to the store.</p>
+          )}
           <DraftLink id={bundle.audit.id} initial={bundle.fraDraft} online={online} />
         </div>
       )}

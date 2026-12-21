@@ -43,6 +43,14 @@ describe('FRA renewal eligibility', () => {
     expect(getFRAStatus(date, storeNeedsFRA(active))).toBe(status)
   })
 
+  it('keeps signed Studio FRAs visible while the annual audit dates are empty', () => {
+    const issued = { ...store, is_active: true, compliance_audit_1_date: null, has_signed_studio_fra: true,
+      fire_risk_assessment_pdf_path: 'issued.pdf', fire_risk_assessment_date: '2026-11-11' }
+    expect(storeNeedsFRA(issued)).toBe(true)
+    expect(storeNeedsFRA({ ...issued, is_active: false })).toBe(false)
+    expect(storeNeedsFRA({ ...issued, fire_risk_assessment_pdf_path: null })).toBe(false)
+  })
+
   it('requires a completed H&S audit before an active store needs an FRA', () => {
     const active = { ...store, is_active: true, compliance_audit_1_date: null }
     expect(storeNeedsFRA(active)).toBe(false)

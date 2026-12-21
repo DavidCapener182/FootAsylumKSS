@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Flame } from "lucide-react";
-import { api, studioError } from "@/lib/audit-studio/client";
+import { api, studioError } from "@/lib/audit-studio/requests";
 import type { AuditBundle } from "@/lib/audit-studio/types";
 
 export function DraftLink({
@@ -37,7 +37,7 @@ export function DraftLink({
         href={"/audit-studio/fra-pilot/" + state.id}
       >
         <Flame size={17} />
-        {state.signed ? "View signed FRA review" : "Review FRA draft"}
+        {state.signed ? "View signed FRA" : "Review FRA draft"}
         <ArrowUpRight size={16} />
       </Link>
     );

@@ -27,6 +27,7 @@ import {
 
 export function FRACompletedTable({ 
   rows, 
+  initialSearch = '',
   areaFilter: externalAreaFilter, 
   onAreaFilterChange,
   onDownloadAllCompleted,
@@ -34,13 +35,14 @@ export function FRACompletedTable({
   isDownloadingAll
 }: { 
   rows: FRARow[]
+  initialSearch?: string
   areaFilter?: string
   onAreaFilterChange?: (area: string) => void
   onDownloadAllCompleted?: () => void
   downloadAllCount?: number
   isDownloadingAll?: boolean
 }) {
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
   const [internalArea, setInternalArea] = useState<string>('all')
   const area = externalAreaFilter !== undefined ? externalAreaFilter : internalArea
   const setArea = onAreaFilterChange || setInternalArea

@@ -17,8 +17,8 @@ export default async function Page() {
       </Link>
       <h1 className="studio-display">Fire risk assessments</h1>
       <p className="fra-copy">
-        Completed store visits create drafts here. Signing a review leaves the issued FRA and store dates
-        unchanged.
+        Completed store visits create drafts here. Signing an FRA saves the PDF to the store and updates the
+        FRA tracker.
       </p>
       {!visits.length && (
         <div className="studio-panel fra-stack">
@@ -38,7 +38,7 @@ export default async function Page() {
         return (
           <section className="fra-stack" key={String(signed)}>
             <h2>
-              {signed ? "Signed reviews" : "Awaiting review"} ({rows.length})
+              {signed ? "Signed assessments" : "Awaiting review"} ({rows.length})
             </h2>
             {rows.map((row) => (
               <article className="studio-panel" key={row.sourceId}>

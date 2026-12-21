@@ -28,21 +28,25 @@ async function send<T>(url: string, body: unknown, method = "POST"): Promise<T> 
     cache: "no-store",
   });
   const result = await response.json().catch(() => null);
-  if (method === "PATCH" && response.status === 409)
+  if (response.status === 409)
     throw new OutdatedDraft(result?.error || "This assessment was updated elsewhere.");
   if (!response.ok || !result)
     throw new Error(result?.error || "The assessment service did not respond. Please try again.");
   return result;
 }
 async function loadPdf(url: string, revision: number): Promise<Preview> {
-  const { url: link, hash } = await send<{ url: string; hash: string }>(url + "/pdf", { revision });
+  const {
+    url: link,
+    hash,
+    revision: pdfRevision,
+  } = await send<{ url: string; hash: string; revision: number }>(url + "/pdf", { revision });
   const response = await fetch(link, { credentials: "omit", cache: "no-store" });
   if (!response.ok) throw new Error("The PDF could not be downloaded. Try opening it again.");
   const bytes = await response.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const actual = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
   if (hash !== actual) throw new Error("This copy could not be verified. Reopen the PDF to try again.");
-  return { file: new Blob([bytes], { type: "application/pdf" }), hash, revision };
+  return { file: new Blob([bytes], { type: "application/pdf" }), hash, revision: pdfRevision };
 }
 
 export function FraEditor({ initial }: { initial: FraDraft }) {
@@ -65,6 +69,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
   const scroll = useRef<HTMLDivElement>(null);
   const url = "/api/fra-pilot/" + d.id;
   const index = keys.indexOf(step);
+  const stepName = (key: Step) => (key === "approval" && d.signedOff ? "Signed assessment" : steps[key]);
   function error(e: unknown) {
     setOutdated(e instanceof OutdatedDraft);
     warn(
@@ -164,7 +169,11 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
     }
   }
   function reloadLatest() {
-    if (!window.confirm("Load the saved version? Your unsaved changes on this device will be lost.")) return;
+    if (
+      edited.current &&
+      !window.confirm("Load the saved version? Your unsaved changes on this device will be lost.")
+    )
+      return;
     edited.current = false;
     window.location.reload();
   }
@@ -174,7 +183,14 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
     });
   const openPdf = () =>
     run("Preparing PDF", async (saved) => {
-      if (preview?.revision !== saved.revision) setPreview(await loadPdf(url, saved.revision));
+      if (preview?.revision !== saved.revision) {
+        const pdf = await loadPdf(url, saved.revision);
+        if (pdf.revision !== saved.revision) {
+          current.current = { ...saved, revision: pdf.revision };
+          set(current.current);
+        }
+        setPreview(pdf);
+      }
       view(true);
     });
   const finish = () =>
@@ -185,6 +201,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
         revision: saved.revision,
         hash: preview.hash,
         confirmed: approved,
+        issue: true,
         signature,
       });
       current.current = { ...saved, ...signed };
@@ -216,7 +233,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
         </button>
         <div className="studio-identity">
           <h1>{d.source.site.storeName}</h1>
-          <p>{d.signedOff ? "Signed FRA review" : "FRA draft"}</p>
+          <p>{d.signedOff?.issued ? "Signed FRA" : d.signedOff ? "Signed review" : "FRA draft"}</p>
         </div>
         {!d.signedOff && (
           <button
@@ -260,7 +277,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
               <p className="studio-kicker">
                 Fire risk assessment · {index + 1} of {keys.length}
               </p>
-              <h2 className="studio-display">{steps[step]}</h2>
+              <h2 className="studio-display">{stepName(step)}</h2>
             </div>
           </div>
           <fieldset className="fra-stack" disabled={!!busy}>
@@ -277,30 +294,53 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
                 {d.signedOff ? (
                   <section className="studio-panel fra-stack fra-approval">
                     <h3>
-                      <LockKeyhole size={17} className="inline" /> Signed review
+                      <LockKeyhole size={17} className="inline" />{" "}
+                      {d.signedOff.issued ? "FRA signed and saved" : "Signed review"}
                     </h3>
                     <p>
                       {d.signedOff.name} ·{" "}
                       {new Date(d.signedOff.at).toLocaleString("en-GB", { timeZone: "Europe/London" })}
                     </p>
-                    <p>
-                      The signed review is locked. It has not been issued and the store’s FRA date is
-                      unchanged.
-                    </p>
+                    {d.signedOff.issued ? (
+                      <>
+                        <p>
+                          The signed PDF was saved to {d.source.site.storeName}. The FRA tracker was updated
+                          with the assessment date of{" "}
+                          {new Date(d.review.assessmentDate).toLocaleDateString("en-GB", {
+                            timeZone: "Europe/London",
+                          })}
+                          .
+                        </p>
+                        <a
+                          className="studio-button"
+                          href={`/fire-risk-assessment?store=${d.source.storeId}#fra-tracker`}
+                        >
+                          Open FRA tracker
+                        </a>
+                      </>
+                    ) : (
+                      <p>This earlier review was signed without updating the store’s FRA.</p>
+                    )}
                   </section>
-                ) : (
+                ) : !canSign ? (
                   <ChecksBeforeSigning d={d} jump={jump} />
-                )}
+                ) : null}
                 <button className="studio-button studio-primary" onClick={openPdf}>
                   <FileText size={18} />
                   {d.signedOff ? "Open signed PDF" : preview ? "View draft PDF again" : "Preview draft PDF"}
                 </button>
                 {canSign && (
                   <section className="studio-panel fra-stack">
-                    <h3>Sign the reviewed copy</h3>
+                    <h3>Sign and update the FRA tracker</h3>
                     <p>
-                      The review will be locked to this PDF. This does not issue the report or change the
-                      store’s FRA date.
+                      This locks the PDF for <strong>{d.source.site.storeName}</strong> and sets the
+                      assessment date to{" "}
+                      <strong>
+                        {new Date(d.review.assessmentDate).toLocaleDateString("en-GB", {
+                          timeZone: "Europe/London",
+                        })}
+                      </strong>
+                      .
                     </p>
                     <label className="fra-checkbox">
                       <input type="checkbox" checked={approved} onChange={(e) => confirm(e.target.checked)} />
@@ -314,7 +354,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
                       onClick={finish}
                     >
                       <LockKeyhole size={17} />
-                      Sign and lock review
+                      Sign and save to store
                     </button>
                   </section>
                 )}
@@ -346,7 +386,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
             >
               {keys.map((k) => (
                 <option key={k} value={k}>
-                  {steps[k]}
+                  {stepName(k)}
                 </option>
               ))}
             </select>
@@ -370,8 +410,13 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
           file={preview.file}
           url=""
           label={d.source.site.storeName}
-          title={d.signedOff ? "Signed FRA review" : "Draft FRA"}
-          downloadName={"FRA-" + d.source.site.storeCode + (d.signedOff ? "-reviewed" : "-draft") + ".pdf"}
+          title={d.signedOff ? "Signed FRA" : "Draft FRA"}
+          downloadName={
+            "FRA-" +
+            d.source.site.storeCode +
+            (d.signedOff?.issued ? "-signed" : d.signedOff ? "-reviewed" : "-draft") +
+            ".pdf"
+          }
         />
       )}
     </div>

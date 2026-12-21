@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { getStudioFraForStore } from '@/features/fra/query-service'
 import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { StoreDetailWorkspace } from '@/components/stores/store-detail-workspace'
@@ -251,17 +252,18 @@ export default async function StoreCrmPage({
 
   const mergedStoreIds = getStoreIdsIncludingAliases(params.id, mergeContext)
 
-  const [incidents, actions, crmData] = await Promise.all([
+  const [incidents, actions, crmData, studioFra] = await Promise.all([
     getStoreIncidents(mergedStoreIds),
     getStoreActions(mergedStoreIds),
     getStoreCrmData(params.id),
+    getStudioFraForStore(store),
   ])
 
   const canEdit = profile.role === 'admin' || profile.role === 'ops'
 
   return (
     <StoreDetailWorkspace
-      store={store}
+      store={{ ...store, ...studioFra }}
       incidents={incidents}
       actions={actions}
       userRole={profile.role}

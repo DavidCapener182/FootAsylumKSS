@@ -46,15 +46,17 @@ interface DeleteFRAPdfState {
 export function FRATable({ 
   rows, 
   userRole, 
+  initialSearch = '',
   areaFilter: externalAreaFilter, 
   onAreaFilterChange 
 }: { 
   rows: FRARow[]
   userRole: UserRole
+  initialSearch?: string
   areaFilter?: string
   onAreaFilterChange?: (area: string) => void
 }) {
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
   const [internalArea, setInternalArea] = useState<string>('all')
   const area = externalAreaFilter !== undefined ? externalAreaFilter : internalArea
   const setArea = onAreaFilterChange || setInternalArea

@@ -61,10 +61,11 @@ export function Overview({ d, jump }: Base & { jump: Jump }) {
           included. The original visit stays unchanged.
         </p>
         <p className="fra-tint">
-          {d.signedOff
-            ? "This review is signed and locked."
-            : "Check the visit details, add anything missing and decide the risk rating."}{" "}
-          Signing saves a separate review. It does not issue the FRA or change the store’s assessment date.
+          {d.signedOff?.issued
+            ? "The signed assessment has been saved to the store."
+            : d.signedOff
+              ? "This earlier signed review is locked."
+              : "Check the visit details, add anything missing and decide the risk rating. Signing updates the FRA tracker and saves the signed PDF to this store."}
         </p>
         <a
           className="studio-button"

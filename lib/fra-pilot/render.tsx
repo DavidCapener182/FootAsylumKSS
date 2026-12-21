@@ -8,7 +8,7 @@ import { launchPuppeteerBrowser } from "@/lib/pdf/puppeteer-browser";
 import { VisitReport } from "@/components/fra-pilot/report";
 import type { AuditBundle } from "@/lib/audit-studio/types";
 import { fileRole, type FraDraft } from "./model";
-import type { FraSignOff } from "./capture";
+import { markDraft } from "./signature";
 
 export const sha256 = (value: Buffer | Uint8Array | string) =>
   createHash("sha256").update(value).digest("hex");
@@ -131,7 +131,7 @@ async function footer(pdf: PDFDocument, d: FraDraft) {
       line(h - 45);
     }
     line(41);
-    page.drawText("CONFIDENTIAL     /     REVIEW COPY     /     NOT ISSUED", {
+    page.drawText("CONFIDENTIAL", {
       x: 48,
       y: 25,
       size: 8,
@@ -147,7 +147,7 @@ async function footer(pdf: PDFDocument, d: FraDraft) {
       color: ink,
     });
   }
-  pdf.setTitle("Fire Risk Assessment - " + d.source.site.storeName + " - Review");
+  pdf.setTitle("Fire Risk Assessment - " + d.source.site.storeName);
   pdf.setAuthor("KSS NW Ltd");
 }
 
@@ -222,34 +222,10 @@ export async function renderVisitPdf(d: FraDraft, snapshot: AuditBundle, downloa
     if (JSON.stringify(pageNumbers(pdf, ids)) !== JSON.stringify(numbers))
       throw new Error("Contents pages changed during pagination.");
     await footer(pdf, d);
-    return Buffer.from(await pdf.save());
+    return markDraft(await pdf.save());
   } finally {
     await browser.close();
   }
 }
 
-// Sign the PDF the assessor actually opened. Do not rebuild it from a newer
-// template or a later version of the store record.
-export async function signReviewPdf(bytes: Buffer, signed: FraSignOff) {
-  if (sha256(bytes) !== signed.sha256) throw new Error("The reviewed PDF changed.");
-  const pdf = await PDFDocument.load(bytes);
-  const last = pdf.getPage(pdf.getPageCount() - 1);
-  const signature = await pdf.embedPng(signed.signature);
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const note = "SIGNED REVIEW     /     " + signed.at.replace("T", " ").slice(0, 19) + " UTC";
-  const opts = { size: 9, font: bold, color: ink };
-  pdf.getPage(0).drawText("SIGNED REVIEW", { ...opts, x: 48, y: pdf.getPage(0).getHeight() - 36 });
-  last.drawRectangle({
-    x: 48,
-    y: 64,
-    width: last.getWidth() - 96,
-    height: 146,
-    borderWidth: 0.6,
-    borderColor: rule,
-  });
-  last.drawText(note, { ...opts, x: 60, y: 185 });
-  last.drawImage(signature, { x: 60, y: 104, width: 225, height: 67.5 });
-  last.drawText("Reviewed PDF SHA-256    " + signed.sha256, { x: 60, y: 81, size: 8, font, color: ink });
-  return Buffer.from(await pdf.save());
-}
+export { signReviewPdf } from "./signature";

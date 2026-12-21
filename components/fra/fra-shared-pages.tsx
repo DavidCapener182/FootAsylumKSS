@@ -354,7 +354,7 @@ export function FraReferencePages({data, printHeaderContent, isPreOpeningAssessm
         <h2 className="text-xl font-semibold mb-4">Fire Risk Assessment – Terms, Conditions and Limitations</h2>
         <div className="space-y-4 text-sm leading-relaxed">
           {review ? <>
-            <p>This review is based on the scope and evidence recorded for this visit. It is subject to the limitations described in this report. Check the applicable duties and guidance for the location and use of the premises before issue.</p>
+            <p>This assessment covers the conditions observed and the evidence available at the time of the visit. It is subject to the limitations described in this report.</p>
             <p>Access is limited to the areas identified by the assessor. No assumption is made about areas which were inaccessible or outside the agreed scope.</p>
           </> : <>
           <p>

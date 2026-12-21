@@ -47,7 +47,7 @@ export const chapters = {
   risk: "7. Risk Rating",
   actions: "8. Action Plan",
   appendix: "Additional Site Pictures and Documents",
-  review: "Assessor Review",
+  review: "Assessment Sign-off",
 };
 export type Chapter = keyof typeof chapters;
 const empty = "Not recorded";
@@ -76,6 +76,19 @@ function Items({ rows }: { rows: readonly (readonly [string, ReactNode])[] }) {
     </table>
   );
 }
+function CheckDetail({ row }: { row: FraDraft["source"]["rows"][number] }) {
+  return (
+    <>
+      <div>{row.title}</div>
+      <div className="check-answer">
+        <strong>{row.outcome}</strong>
+        {row.staffOnly ? " · Staff training recommendation" : ""}
+      </div>
+      {row.notes && <div>{row.notes}</div>}
+      {row.clash && <div>The staff response differed from the manager’s account.</div>}
+    </>
+  );
+}
 function Diagram({ name, alt }: { name: string; alt: string }) {
   return (
     <figure className="diagram">
@@ -101,10 +114,7 @@ function Matrix({ draft: { review: r } }: { draft: FraDraft }) {
   const overall = r.likelihood && r.consequence ? FRA_RISK_MATRIX[r.likelihood][r.consequence] : null;
   return (
     <>
-      <p>
-        The assessor considers the likelihood of fire and the potential harm to people. The H&amp;S score and
-        the number of incorrect interview responses do not determine this judgement.
-      </p>
+      <p>The risk rating reflects the likelihood of fire and the potential harm to people.</p>
       <table className="matrix">
         <thead>
           <tr>
@@ -193,7 +203,9 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
   };
   const notes = (...ids: string[]) => {
     const rows = s.rows.filter((row) => ids.includes(row.id));
-    return rows.length ? <Items rows={rows.map((row) => ["H&S " + row.id, row.detail])} /> : null;
+    return rows.length ? (
+      <Items rows={rows.map((row) => ["H&S " + row.id, <CheckDetail key={row.id} row={row} />])} />
+    ) : null;
   };
   const rating = r.likelihood && r.consequence ? FRA_RISK_MATRIX[r.likelihood][r.consequence] : null;
   const findings = s.rows.filter((row) => row.finding && row.direct);
@@ -202,7 +214,6 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
   const country = c.facts.jurisdiction?.value;
   const preOpening = type === "Pre-opening";
   const sourceDate = site.visitDate;
-  const ref = site.storeCode + " / " + sourceDate + " / " + s.auditId.slice(0, 8);
   const responsibility = c.facts.responsibility;
   const responsibilityShort =
     factStatus(responsibility) === "recorded"
@@ -222,9 +233,9 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
           assessorName: r.assessor || empty,
         }}
         reportTitle={preOpening ? "Pre-Opening Fire Risk Assessment" : "Fire Risk Assessment"}
-        reportSubtitle={"Review copy · " + ref}
+        reportSubtitle={"Footasylum · " + site.storeCode}
         isPreOpeningAssessment={preOpening}
-        status="For assessor review only · Not issued"
+        status={country || "Footasylum"}
       />
       <Page id="details">
         <Items
@@ -239,7 +250,6 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
             ["Assessor", r.assessor],
             ["Store manager", [site.managerName, site.managerRole].filter(Boolean).join(" · ")],
             ["H&S visit", [sourceDate, site.auditor].filter(Boolean).join(" · ")],
-            ["Source audit", s.auditId + " · revision " + s.revision],
           ]}
         />
         <h3>Scope and responsibilities</h3>
@@ -283,15 +293,10 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
           covers only the sample and areas recorded.
         </p>
         <Diagram name="fire-safety-process-overview" alt="Fire safety assessment and review process" />
-        <h3>How to read this review</h3>
+        <h3>Scope of the findings</h3>
         <p>
-          Unverified items and missing records are identified separately. A single answer covering several
-          items cannot confirm individual equipment specifications, dates or measured distances.
-        </p>
-        <p className="notice">
-          The following reference pages are from the KSS report template. Confirm the guidance appropriate to
-          this site and its use before issue. The site observations and measurements follow the terms and
-          limitations.
+          Measurements, equipment specifications and service dates are reported where evidence was available.
+          Any restrictions on access or verification are recorded under Assessment Details.
         </p>
       </Page>
       <FraReferencePages
@@ -311,8 +316,8 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
         <h3>Occupancy and capacity</h3>
         <p>{visitOccupancy(site) || "No usable floor area recorded. Occupancy estimates are unavailable."}</p>
         <p className="notice">
-          These retail estimates use only the area recorded at the visit. Check the applicable floor areas,
-          use, escape arrangements and any documented capacity separately.
+          The figures are estimates based on the recorded floor area. Actual capacity also depends on the use
+          of the space, the escape arrangements and any occupancy limits in force.
         </p>
         {facts("occupancy")}
         {gallery("premises")}
@@ -322,8 +327,8 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
         <h3>Systems recorded at the visit</h3>
         <Items rows={siteDetails(site, "systems")} />
         <p>
-          Refer to the specific observations and service records that follow. The illustrations show equipment
-          types and do not confirm their presence here.
+          The illustrations identify equipment types. The following sections describe the equipment observed
+          on site and the service records available.
         </p>
         {!showSprinklers && facts("sprinklers", "smokeControl")}
       </Page>
@@ -377,15 +382,15 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
         {[
           [
             "Initial assessment and hazard identification",
-            "Identify sources of fuel, oxygen and ignition. Consider the layout, the people present and anyone who may need help.",
+            "The assessment considers potential sources of fuel, oxygen and ignition, the building layout and the people who may need assistance.",
           ],
           [
             "Evaluation and control measures",
-            "Review the precautions and what the evidence shows about their condition. Record any restrictions, interim controls and matters for follow-up.",
+            "Observations and service records inform the assessment of existing precautions, outstanding issues and interim controls.",
           ],
           [
             "Recording, review and management",
-            "Record the assessor’s judgement. Set priorities, name each action owner and agree when to review progress.",
+            "The action plan sets out priorities, responsibilities and target dates. The review arrangements identify when the assessment should be reconsidered.",
           ],
         ].map(([title, text], i) => (
           <article key={title}>
@@ -459,16 +464,13 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
         <h3>Findings needing attention</h3>
         {findings.length ? (
           <Items
-            rows={findings.map((row) => [row.id + (row.danger ? " · Serious danger" : ""), row.detail])}
+            rows={findings.map((row) => [
+              row.id + (row.danger ? " · Serious danger" : ""),
+              <CheckDetail key={row.id} row={row} />,
+            ])}
           />
         ) : (
-          <p>
-            No separate adverse or unverified result was identified in the linked fire checks. See assessor
-            observations, limitations and recommendations.
-          </p>
-        )}
-        {s.recommendations.length > 0 && (
-          <p>Staff training recommendations are listed separately in this report.</p>
+          <p>No adverse or unverified findings were recorded in the fire safety checks.</p>
         )}
         <h3>Previous actions</h3>
         {notes("15.04", "16.03")}
@@ -482,14 +484,10 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
             ])}
           />
         ) : (
-          <p>No previous fire action reviews were recorded in the source visit.</p>
+          <p>No previous fire safety actions were reviewed during the visit.</p>
         )}
       </Page>
       <Page id="checks">
-        <p>
-          Each result is attributed to its original audit check. The section references identify where the
-          evidence was collected. Interview recommendations remain separate from site findings.
-        </p>
         <table className="checks">
           <thead>
             <tr>
@@ -526,10 +524,6 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
           ))}
       </Page>
       <Page id="advice">
-        <p>
-          Use these recommendations to support the colleagues interviewed. Incorrect or uncertain answers
-          alone do not set the fire risk rating. Only the topics actually assessed are included.
-        </p>
         {s.recommendations.length ? (
           s.recommendations.map((rec, i) => {
             const action = r.actions.find((a) => a.sourceQuestionId === rec.questionId && !a.include);
@@ -549,7 +543,7 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
                     ...(action
                       ? [
                           [
-                            "Linked H&S follow-up",
+                            "H&S follow-up",
                             [action.text, action.owner, action.dueDate].filter(Boolean).join(" · "),
                           ] as [string, string],
                         ]
@@ -569,10 +563,6 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
         <Matrix draft={d} />
       </Page>
       <Page id="actions">
-        <p>
-          These actions reflect the assessor’s review. Where a check number is shown, use it to follow the
-          original H&amp;S action and avoid assigning it twice.
-        </p>
         {actions.length ? (
           <table className="fra-action-plan-table">
             <thead>
@@ -597,7 +587,7 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
             </tbody>
           </table>
         ) : (
-          <p>No actions have been selected for this review.</p>
+          <p>No additional actions were recorded.</p>
         )}
         {r.actions
           .filter((a) => !a.include && a.reason?.trim())
@@ -610,10 +600,7 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
         {facts("controls")}
       </Page>
       <Page id="appendix">
-        <p>
-          {photos.length} photos and {docs.length} documents selected from the linked visit. Document
-          originals are available from the visit record.
-        </p>
+        {!selected.length && <p>No photographs or documents were provided.</p>}
         {!!docs.length && (
           <Items
             rows={docs.map((file, i) => [
@@ -636,29 +623,15 @@ export function VisitReport({ draft: d }: { draft: FraDraft }) {
         )}
       </Page>
       <Page id="review">
-        <p>
-          This copy records the assessment prepared from the linked store visit. Signing confirms the
-          assessor’s review of this version. Issue of an official assessment is a separate step.
-        </p>
         <Items
           rows={[
             ["Store", site.storeName + " · " + site.storeCode],
             ["Assessment date", r.assessmentDate],
             ["Assessor", r.assessor],
             ["Next review", r.reviewDate],
-            ["H&S reference", s.auditId + " · revision " + s.revision],
-            ["FRA reference", d.id + " · revision " + d.revision],
-            [
-              "Evidence review",
-              r.limitationsAccepted ? "Evidence and limitations reviewed" : "Awaiting confirmation",
-            ],
+            ["Overall risk", rating || "Awaiting assessor judgement"],
           ]}
         />
-        <h3>Assessor signature</h3>
-        <p>
-          Only a copy with the separate FRA signature and time of review below has been signed. The original
-          H&amp;S signatures apply to the visit record only.
-        </p>
         <div className="signature-box" />
       </Page>
     </>

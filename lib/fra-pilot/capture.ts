@@ -135,6 +135,8 @@ export type FraSignOff = {
   pdfRevision: number;
   sha256: string;
   signature: string;
+  /** Absent on signed review-only copies created before store publication. */
+  issued?: { storePath: string; sha256: string; rating: string };
 };
 export function factStatus(f?: FraFact) {
   if (!f) return "missing";

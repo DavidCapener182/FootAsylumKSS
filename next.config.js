@@ -1,7 +1,19 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  webpack(config, { webpack }) {
+  webpack(config, { webpack, isServer, dev }) {
+    // The store, tracker, visit and report pages all use the same PDF viewer.
+    // Keep a single cacheable copy across their production browser bundles.
+    const groups = config.optimization?.splitChunks?.cacheGroups
+    if (!isServer && !dev && groups) {
+      groups.fraPdfViewer = {
+        test: /[\\/]components[\\/]fra[\\/]saved-fra-pdf-viewer\.tsx$/,
+        name: 'fra-pdf-viewer',
+        chunks: 'all',
+        enforce: true,
+        priority: 40,
+      }
+    }
     config.plugins.push({
       apply(compiler) {
         compiler.hooks.thisCompilation.tap('PreservePdfJsModules', (compilation) => {

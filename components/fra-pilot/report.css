@@ -85,6 +85,9 @@ thead,
   color: #142b40;
   background: #eff3f7;
 }
+.check-answer {
+  margin-block: 0.8mm;
+}
 .summary th {
   width: 32%;
 }

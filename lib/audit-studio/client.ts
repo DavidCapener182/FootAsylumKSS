@@ -5,6 +5,8 @@ import { STUDIO_BUCKET } from "./template";
 import { getFiles, markFileSynced } from "./device-store";
 import type { AuditBundle, DeviceDraft, Evidence } from "./types";
 import { makePreview } from "./preview";
+import { api, ApiError } from "./requests";
+export { api, ApiError, studioError } from "./requests";
 
 /** Cache evidence from an existing audit without rewriting newer local answers. */
 export async function cacheStoredEvidence(draft: DeviceDraft) {
@@ -59,38 +61,6 @@ export async function cacheStoredEvidence(draft: DeviceDraft) {
   for (const result of results)
     if (result.status === "rejected") throw result.reason;
   return getFiles(draft.userId, draft.bundle.audit.id, draft.document.evidence);
-}
-export const studioError = (e: unknown) =>
-  e instanceof Error
-    ? e.message
-    : "Something went wrong. Retry without closing this page.";
-
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-  ) {
-    super(message);
-  }
-}
-export async function api<T>(
-  path: string,
-  method = "GET",
-  body?: unknown,
-): Promise<T> {
-  const response = await fetch(`/api/audit-studio/${path}`, {
-    method,
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response
-    .json()
-    .catch(() => ({ error: "The server could not be reached." }));
-  if (!response.ok)
-    throw new ApiError(data.error || "Request failed.", response.status);
-  return data;
 }
 export async function syncDraft(
   draft: DeviceDraft,
