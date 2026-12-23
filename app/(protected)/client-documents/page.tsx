@@ -1,17 +1,20 @@
 import { documentHref } from '@/components/layout/navigation-path'
 import Link from 'next/link'
 import { requireRole } from '@/lib/auth'
+import { matchesReportStore } from '@/lib/fra/report-label'
 import { getClientDocuments, type ClientDocumentKind } from '@/lib/client-documents'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ClientDocumentsPage({ searchParams }: { searchParams?: { kind?: string; store?: string } }) {
+export default async function ClientDocumentsPage({ searchParams }: { searchParams?: { kind?: string; store?: string; q?: string } }) {
   const { profile } = await requireRole(['client_admin', 'area_manager'])
   const kind: ClientDocumentKind = searchParams?.kind === 'fra' ? 'FRA' : 'H&S'
   const store = typeof searchParams?.store === 'string' ? searchParams.store : ''
+  const query = typeof searchParams?.q === 'string' && kind === 'FRA' && !store ? searchParams.q.trim().slice(0, 100) : ''
   const allDocuments = await getClientDocuments(profile)
   const storeName = store && allDocuments.find(document => document.storeId === store)?.storeName
-  const documents = allDocuments.filter(document => document.kind === kind && (!store || document.storeId === store))
+  const documents = allDocuments.filter(document => document.kind === kind && (!store || document.storeId === store)
+    && matchesReportStore(document.storeName, document.storeCode, query))
   const stores = new Map<string, typeof documents>()
   for (const document of documents) {
     const rows = stores.get(document.storeId) || []
@@ -33,7 +36,18 @@ export default async function ClientDocumentsPage({ searchParams }: { searchPara
         <Link href={documentHref('/client-documents?kind=hs', store)} aria-current={kind === 'H&S' ? 'page' : undefined} className={`inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-semibold ${kind === 'H&S' ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}`}>H&S Audits</Link>
         <Link href={documentHref('/client-documents?kind=fra', store)} aria-current={kind === 'FRA' ? 'page' : undefined} className={`inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-semibold ${kind === 'FRA' ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}`}>Fire Risk Assessments</Link>
       </nav>
-      {stores.size === 0 ? <p className="mt-8 rounded-xl bg-white p-6 text-slate-700">No saved {kind === 'FRA' ? 'FRA' : 'H&S audit'} PDFs are available for {store ? 'this store' : 'your stores'} yet.</p>
+      {kind === 'FRA' && !store && (
+        <form action="/client-documents" role="search" className="mt-5 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="kind" value="fra" />
+          <label className="block w-full max-w-sm text-sm font-semibold text-slate-700">Find a store by name or code
+            <input key={query} name="q" type="search" defaultValue={query} maxLength={100} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 font-normal" />
+          </label>
+          <button type="submit" className="min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-semibold text-white">Search FRAs</button>
+          {query && <Link className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-indigo-700 underline" href="/client-documents?kind=fra">Clear search</Link>}
+        </form>
+      )}
+      {query && stores.size === 0 ? <p className="mt-6 rounded-xl bg-white p-6">No saved FRA PDFs match your search.</p>
+        : stores.size === 0 ? <p className="mt-8 rounded-xl bg-white p-6 text-slate-700">No saved {kind === 'FRA' ? 'FRA' : 'H&S audit'} PDFs are available for {store ? 'this store' : 'your stores'} yet.</p>
         : <div className="mt-6 grid gap-4 md:grid-cols-2">
           {[...stores.entries()].map(([storeId, rows]) => <section key={storeId} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-bold text-slate-950">{rows[0].storeName}</h2>

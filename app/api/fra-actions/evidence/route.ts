@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth'
+import { isAttachedAction } from '@/lib/fra/issued-documents'
 import { getFraActionReadScope } from '@/lib/fra/action-access'
 import { createAdminSupabaseClient } from '@/lib/supabase/admin'
 
@@ -24,13 +25,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Select a JPG, PNG, WebP or PDF under 10 MB' }, { status: 400 })
   }
   const admin = createAdminSupabaseClient()
-  const { data: action, error: lookupError } = await admin.from('fa_fra_actions').select('store_id').eq('id', actionId).maybeSingle()
+  const { data: action, error: lookupError } = await admin.from('fa_fra_actions').select('store_id,source_origin,pdf_path').eq('id', actionId).maybeSingle()
   if (lookupError || !action) return NextResponse.json({ error: 'Action unavailable' }, { status: 404 })
   const scope = await getFraActionReadScope(profile)
   if (scope.kind !== 'client_stores' || scope.role !== 'area_manager' || !scope.storeIds.includes(action.store_id)) {
     return NextResponse.json({ error: 'Action unavailable' }, { status: 404 })
   }
 
+  if (!await isAttachedAction(action)) return NextResponse.json({ error: 'Action unavailable' }, { status: 404 })
   const path = `${actionId}/${randomUUID()}.${allowedTypes[file.type]}`
   const bucket = admin.storage.from('fa-fra-action-evidence')
   const bytes = Buffer.from(await file.arrayBuffer())

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { reportStoreLabel } from '@/lib/fra/report-label'
 import { requireRole } from '@/lib/auth'
 import { getClientDocuments, getClientDocumentStores } from '@/lib/client-documents'
 
@@ -22,7 +23,7 @@ export default async function ClientStoresPage() {
     <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{stores.map(store => {
       const counts = countByStore.get(store.id) || { hs: 0, fra: 0 }
       return <section key={store.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="font-bold text-slate-950">{store.store_name || store.store_code || 'Store'}</h2>
+        <h2 className="font-bold text-slate-950">{reportStoreLabel(store)}</h2>
         <p className="text-sm text-slate-500">{store.store_code}</p>
         <p className="mt-3 text-sm text-slate-700">{counts.hs} H&S audits · {counts.fra} FRAs</p>
         <div className="mt-4 flex gap-4 text-sm font-semibold text-indigo-700">

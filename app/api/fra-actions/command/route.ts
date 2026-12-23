@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth'
+import { isAttachedAction } from '@/lib/fra/issued-documents'
 import { getFraActionReadScope } from '@/lib/fra/action-access'
 import { createAdminSupabaseClient } from '@/lib/supabase/admin'
 
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
   if (profile.role !== 'area_manager' && command !== 'close') return NextResponse.json({ error: 'Area Manager action required' }, { status: 403 })
 
   const admin = createAdminSupabaseClient()
-  const { data: action, error: lookupError } = await admin.from('fa_fra_actions').select('store_id').eq('id', input.actionId).maybeSingle()
+  const { data: action, error: lookupError } = await admin.from('fa_fra_actions').select('store_id,source_origin,pdf_path').eq('id', input.actionId).maybeSingle()
   if (lookupError || !action) return NextResponse.json({ error: 'Action unavailable' }, { status: 404 })
   if (profile.role === 'area_manager') {
     const scope = await getFraActionReadScope(profile)
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  if (!await isAttachedAction(action)) return NextResponse.json({ error: 'Action unavailable' }, { status: 404 })
   const expectedVersion = input.expectedVersion as number
   let result: { data: unknown; error: { message: string } | null }
   if (command === 'acknowledge') {

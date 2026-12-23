@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   scope: vi.fn(),
+  fras: vi.fn(),
   stores: vi.fn(),
   history: vi.fn(),
   historyLookup: vi.fn(),
   historyStoreEq: vi.fn(),
 }))
 
+vi.mock('@/lib/fra/issued-documents', () => ({ loadIssuedFras: mocks.fras }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/fra/action-access', () => ({ getFraActionReadScope: mocks.scope }))
 vi.mock('@/lib/supabase/admin', () => ({
@@ -15,7 +17,7 @@ vi.mock('@/lib/supabase/admin', () => ({
     from: (table: string) => table === 'fa_stores'
       ? { select: () => ({ in: () => ({ order: mocks.stores }) }) }
       : { select: () => ({
-        in: () => ({ not: () => ({ order: mocks.history }) }),
+        in: () => ({ eq: () => ({ not: () => ({ order: mocks.history }) }) }),
         eq: mocks.historyLookup,
       }) },
   }),
@@ -29,6 +31,7 @@ const profile = { id: 'client-1', role: 'client_admin', account_status: 'active'
 describe('client document scope', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.fras.mockResolvedValue([])
     mocks.scope.mockResolvedValue({ kind: 'client_stores', role: 'client_admin', storeIds: [storeId] })
     mocks.stores.mockResolvedValue({ data: [{ id: storeId, store_code: 'S0001', store_name: 'Test Store',
       compliance_audit_1_date: '2026-09-01', compliance_audit_1_pdf_path: 'store/test/audit.pdf',
@@ -59,6 +62,20 @@ describe('client document scope', () => {
     expect(await getClientDocumentPath(profile, storeId, documentId)).toBe('store/test/audit.pdf')
     expect(mocks.historyLookup).toHaveBeenCalledWith('id', documentId)
     expect(mocks.historyStoreEq).toHaveBeenCalledWith('store_id', storeId)
+  })
+
+  it('uses the same issued FRA for listing and opening and never falls back to a detached history file', async () => {
+    const { getClientDocuments, getClientDocumentPath } = await import('./client-documents')
+    const id = '44444444-4444-4444-8444-444444444444'
+    const path = `store/${storeId}/fra-final.pdf`
+    mocks.fras.mockResolvedValue([{ id, storeId, date: '2026-07-03', path }])
+    expect(await getClientDocuments(profile)).toContainEqual(expect.objectContaining({ id, storeId, kind: 'FRA', visitDate: '2026-07-03' }))
+    expect(await getClientDocumentPath(profile, storeId, id)).toBe(path)
+    expect(mocks.fras).toHaveBeenCalledWith([storeId])
+    expect(await getClientDocumentPath(profile, otherId, id)).toBeNull()
+    mocks.fras.mockResolvedValue([])
+    mocks.historyStoreEq.mockReturnValue({ maybeSingle: async () => ({ data: { kind: 'FRA', pdf_path: path } }) })
+    expect(await getClientDocumentPath(profile, storeId, id)).toBeNull()
   })
 
   it('allows Area Managers only their matching explicit store scope', async () => {

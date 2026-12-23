@@ -3,16 +3,18 @@ import { notFound, redirect } from 'next/navigation'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { requireRole } from '@/lib/auth'
+import { hasActionSource, loadIssuedFras } from '@/lib/fra/issued-documents'
+import { reportStoreLabel } from '@/lib/fra/report-label'
 import { getFraActionReadScope } from '@/lib/fra/action-access'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminSupabaseClient } from '@/lib/supabase/admin'
-import { FraActionPlansClient, type FraPreviewAction } from '@/components/fra/fra-action-plans-client'
+import { FraActionPlansClient, type FraPreviewAction, type FraReportStore } from '@/components/fra/fra-action-plans-client'
 import type { HistoricalReviewInventory } from '@/components/fra/historical-review-model'
 
 export const dynamic = 'force-dynamic'
 
-type StoreRow = { id: string; store_code: string | null; store_name: string | null; reporting_area: string | null; reporting_area_manager_name: string | null; fire_risk_assessment_pdf_path: string | null }
-type ActionRow = { id: string; store_id: string; recommendation: string; priority: string; status: string; source_origin: string; version: number; pdf_page?: number | null }
+type StoreRow = { id: string; store_code: string | null; store_name: string | null; reporting_area: string | null; reporting_area_manager_name: string | null; address_line_1: string | null }
+type ActionRow = { id: string; store_id: string; recommendation: string; priority: string; status: string; source_origin: string; pdf_path: string | null; version: number; pdf_page?: number | null }
 type PdfActionRow = { storeId: string; storeCode: string; storeName: string; pdfSha256: string; page: number; sourceOrdinal: number; recommendation: string; priority: string }
 
 export default async function FraActionPlansPage({ searchParams }: { searchParams?: { preview?: string; view?: string } }) {
@@ -53,10 +55,9 @@ export default async function FraActionPlansPage({ searchParams }: { searchParam
   // used only after the server resolves explicit store assignments, and both
   // queries below are restricted to that allowlist.
   const boardClient = scope.kind === 'kss_all' ? supabase : createAdminSupabaseClient()
-  const actionQuery = boardClient.from('fa_fra_actions').select('id, store_id, recommendation, priority, status, source_origin, version, pdf_page').order('created_at', { ascending: false })
-  const storeQuery = scope.kind === 'kss_all'
-    ? boardClient.from('fa_stores').select('id, store_code, store_name, reporting_area, reporting_area_manager_name, fire_risk_assessment_pdf_path').order('store_name')
-    : boardClient.from('fa_stores').select('id, store_code, store_name, reporting_area, reporting_area_manager_name').order('store_name')
+  const actionQuery = boardClient.from('fa_fra_actions').select('id, store_id, recommendation, priority, status, source_origin, pdf_path, version, pdf_page').order('created_at', { ascending: false })
+  const storeQuery = boardClient.from('fa_stores')
+    .select('id, store_code, store_name, address_line_1, reporting_area, reporting_area_manager_name').order('store_name')
   const [{ data: actionData, error: actionError }, { data: storeData, error: storeError }] = await Promise.all([
     scope.kind === 'client_stores' ? actionQuery.in('store_id', scope.storeIds) : actionQuery,
     scope.kind === 'client_stores' ? storeQuery.in('id', scope.storeIds) : storeQuery,
@@ -64,18 +65,23 @@ export default async function FraActionPlansPage({ searchParams }: { searchParam
   if (storeError) throw new Error('Unable to load the store roster')
   const stores = new Map(((storeData || []) as StoreRow[]).map(store => [store.id, store]))
   const rows = actionError ? [] : (actionData || []) as ActionRow[]
-  const publicationStoreIds = new Set<string>()
-  if (scope.kind === 'client_stores' && rows.length > 0) {
-    const { data: publications } = await createAdminSupabaseClient().from('fa_fra_publications').select('store_id')
-      .in('store_id', [...new Set(rows.map(row => row.store_id))]).not('confirmed_at', 'is', null)
-    for (const publication of publications || []) publicationStoreIds.add(publication.store_id)
+  const reports = await loadIssuedFras([...stores.keys()])
+  const reportStores: FraReportStore[] = []
+  for (const store of stores.values()) {
+    const documents = reports.filter(row => row.storeId === store.id).map(row => ({ id: row.id, date: row.date }))
+    if (!documents.length) continue
+    reportStores.push({
+      id: store.id, name: reportStoreLabel(store), code: store.store_code || '',
+      area: store.reporting_area || 'Area not confirmed', manager: store.reporting_area_manager_name || 'Not confirmed',
+      documents,
+    })
   }
-  const actions: FraPreviewAction[] = rows.filter(row => stores.has(row.store_id)).map(row => {
+  const actions: FraPreviewAction[] = rows.filter(row => stores.has(row.store_id) && hasActionSource(row, reports)).map(row => {
     const store = stores.get(row.store_id)!
-    return { id: row.id, storeId: row.store_id, store: store.store_name || store.store_code || 'Store', code: store.store_code || '', area: store.reporting_area || 'Area not confirmed', areaManager: store.reporting_area_manager_name || 'Not confirmed', fraAvailable: scope.kind === 'kss_all' ? Boolean(store.fire_risk_assessment_pdf_path) : publicationStoreIds.has(row.store_id), pdfPage: row.pdf_page || undefined, title: row.recommendation, detail: row.pdf_page ? `FRA PDF page ${row.pdf_page}.` : 'FRA action', priority: row.priority === 'High' ? 'High' : row.priority === 'Low' ? 'Low' : 'Medium', workflow: null, version: row.version, stage: row.status === 'verified_closed' ? 'closed' : row.status === 'awaiting_verification' ? 'review' : row.status === 'visit_booked' || row.status === 'work_ordered' ? 'booked' : row.status === 'work_completed' ? 'made_safe' : row.status === 'acknowledged' ? 'seen' : 'new' }
+    return { id: row.id, storeId: row.store_id, store: reportStoreLabel(store), code: store.store_code || '', area: store.reporting_area || 'Area not confirmed', areaManager: store.reporting_area_manager_name || 'Not confirmed', pdfPage: row.pdf_page || undefined, title: row.recommendation, detail: row.pdf_page ? `FRA PDF page ${row.pdf_page}.` : 'FRA action', priority: row.priority === 'High' ? 'High' : row.priority === 'Low' ? 'Low' : 'Medium', workflow: null, version: row.version, stage: row.status === 'verified_closed' ? 'closed' : row.status === 'awaiting_verification' ? 'review' : row.status === 'visit_booked' || row.status === 'work_ordered' ? 'booked' : row.status === 'work_completed' ? 'made_safe' : row.status === 'acknowledged' ? 'seen' : 'new' }
   })
 
-  if (actions.length === 0 && process.env.NODE_ENV === 'development' && scope.kind === 'kss_all' && !searchParams?.view) redirect('/fra-action-plans?preview=pdf')
-  if (actions.length === 0) return <div className="min-h-full bg-[#f5f7f8] px-6 py-10"><div className="mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><p className="text-xs font-bold uppercase tracking-widest text-indigo-700">Fire Risk Assessments</p><h1 className="mt-2 text-3xl font-bold">FRA Action Plans</h1><p className="mt-4 text-slate-700">There are no verified live FRA actions in the register yet. Historical recommendations need their issued PDF, classification and completion checked before they can appear here.</p><p className="mt-3 text-sm text-slate-600">{stores.size} stores are in the current roster. Once a reviewed action is recorded, it will appear against its store on this board.</p>{actionError && <p className="mt-3 text-sm text-amber-800">The FRA action register has not been deployed yet.</p>}{process.env.NODE_ENV === 'development' && scope.kind === 'kss_all' && <Link href="/fra-action-plans?preview=pdf" className="mt-6 inline-block rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white">View actions extracted from FRA PDFs</Link>}</div></div>
-  return <FraActionPlansClient sourceActions={actions} sourceLabel="Each FRA action is listed separately. Select an action to view its details and progress." readOnlyRole={profile.role} liveMode />
+  if (actions.length === 0 && !reportStores.length && process.env.NODE_ENV === 'development' && scope.kind === 'kss_all' && !searchParams?.view) redirect('/fra-action-plans?preview=pdf')
+  if (actions.length === 0 && !reportStores.length) return <div className="min-h-full bg-[#f5f7f8] px-6 py-10"><div className="mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><p className="text-xs font-bold uppercase tracking-widest text-indigo-700">Fire Risk Assessments</p><h1 className="mt-2 text-3xl font-bold">FRA Action Plans</h1><p className="mt-4 text-slate-700">There are no verified live FRA actions in the register yet. Historical recommendations need their issued PDF, classification and completion checked before they can appear here.</p><p className="mt-3 text-sm text-slate-600">{stores.size} stores are in the current roster. Once a reviewed action is recorded, it will appear against its store on this board.</p>{actionError && <p className="mt-3 text-sm text-amber-800">The FRA action register has not been deployed yet.</p>}{process.env.NODE_ENV === 'development' && scope.kind === 'kss_all' && <Link href="/fra-action-plans?preview=pdf" className="mt-6 inline-block rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white">View actions extracted from FRA PDFs</Link>}</div></div>
+  return <FraActionPlansClient sourceActions={actions} reportStores={reportStores} initialStoreView={searchParams?.view === 'stores'} sourceLabel={actionError ? "The action register is unavailable. You can still open saved FRA reports by store." : "Select an action to see its progress, or choose By store to open saved FRA reports, including sites without actions."} readOnlyRole={profile.role} liveMode />
 }

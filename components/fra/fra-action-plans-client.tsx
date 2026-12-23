@@ -3,7 +3,17 @@
 import { useState, type FormEvent } from 'react'
 import { Check, ChevronRight, FileUp, CalendarDays, Eye, ShieldCheck } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { matchesReportStore } from '@/lib/fra/report-label'
 import { SavedFraPdfViewer } from '@/components/fra/saved-fra-pdf-viewer'
+
+export type FraReportStore = {
+  id: string
+  name: string
+  code: string
+  area: string
+  manager?: string
+  documents: Array<{ id: string; date: string }>
+}
 
 type Stage = 'new' | 'seen' | 'booked' | 'made_safe' | 'review' | 'closed'
 export type FraPreviewAction = {
@@ -65,25 +75,25 @@ function AreaActionSummary({ actions, manager }: { actions: FraPreviewAction[]; 
   })).filter(theme => theme.stores > 0).sort((a, b) => b.stores - a.stores).slice(0, 4)
 
   return <section aria-label={`${manager} action summary`} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <h3 className="text-base font-bold">{manager}&apos;s area</h3>
-    <p className="mt-1 text-sm text-slate-600">{open.length} FRA {open.length === 1 ? 'action' : 'actions'} across {storeCount} {storeCount === 1 ? 'store' : 'stores'}</p>
+    <h3 className="text-base font-bold">{manager === 'Not confirmed' ? 'Area summary' : `${manager}’s area`}</h3>
+    <p className="mt-1 text-sm text-slate-600">{open.length === 0 ? 'No open FRA actions in this area.' : <>{open.length} open FRA {open.length === 1 ? 'action' : 'actions'} across {storeCount} {storeCount === 1 ? 'store' : 'stores'}</>}</p>
     {themes.length > 0 && <ul className="mt-4 grid gap-2 sm:grid-cols-2">
       {themes.map(theme => <li key={theme.label} className="rounded-xl bg-slate-50 px-4 py-3 text-sm"><strong>{theme.stores} {theme.stores === 1 ? 'store' : 'stores'}</strong> {theme.stores === 1 ? 'has' : 'have'} {theme.label}</li>)}
     </ul>}
   </section>
 }
 
-export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, sourceLabel, readOnlyRole, liveMode = false }: { sourceActions?: FraPreviewAction[]; fraHref?: string; sourceLabel?: string; readOnlyRole?: string; liveMode?: boolean }) {
+export function FraActionPlansClient({ sourceActions = exampleActions, reportStores = [], initialStoreView = false, fraHref, sourceLabel, readOnlyRole, liveMode = false }: { sourceActions?: FraPreviewAction[]; reportStores?: FraReportStore[]; initialStoreView?: boolean; fraHref?: string; sourceLabel?: string; readOnlyRole?: string; liveMode?: boolean }) {
   const [actions, setActions] = useState(sourceActions)
   const [actionModalOpen, setActionModalOpen] = useState(false)
   const [actionPdfOpen, setActionPdfOpen] = useState(false)
-  const [pdfModalOpen, setPdfModalOpen] = useState(false)
-  const [selectedId, setSelectedId] = useState(sourceActions[0].id)
+  const [pdfDocument, setPdfDocument] = useState<{ id: string; date: string } | null>(null)
+  const [selectedId, setSelectedId] = useState(sourceActions[0]?.id || '')
   const [view, setView] = useState<'board' | 'detail'>('board')
   const [audience, setAudience] = useState<'kss' | 'client_admin' | 'area_manager'>(readOnlyRole === 'area_manager' ? 'area_manager' : readOnlyRole === 'client_admin' ? 'client_admin' : 'kss')
-  const [selectedArea, setSelectedArea] = useState(sourceActions[0].area)
+  const [selectedArea, setSelectedArea] = useState(sourceActions[0]?.area || '')
   const [storeFilter, setStoreFilter] = useState('all')
-  const [overview, setOverview] = useState<'actions' | 'stores'>('actions')
+  const [overview, setOverview] = useState<'actions' | 'stores'>(sourceActions.length && !initialStoreView ? 'actions' : 'stores')
   const [boardSearch, setBoardSearch] = useState('')
   const [verificationNote, setVerificationNote] = useState('')
   const [bookedDate, setBookedDate] = useState('')
@@ -113,6 +123,7 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
   const update = (id: string, change: Partial<FraPreviewAction>) => setActions((current) => current.map((action) => action.id === id ? { ...action, ...change } : action))
 
   async function sendLiveCommand(command: 'acknowledge' | 'approach' | 'close', extra: Record<string, string> = {}) {
+    if (!selected) return
     setSaving(true)
     setSaveError('')
     try {
@@ -128,7 +139,7 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
 
   async function submitLiveEvidence(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!evidence) return
+    if (!evidence || !selected) return
     setSaving(true)
     setSaveError('')
     try {
@@ -148,15 +159,16 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
 
   if (readOnlyRole === 'pdf_review' || liveMode) {
     const query = boardSearch.trim().toLowerCase()
-    const matchingActions = actions.filter(action => !query || `${action.store} ${action.code} ${action.title}`.toLowerCase().includes(query))
-    const stores = [...new Map(actions.map(action => [action.storeId || action.code, {
-      id: action.storeId || action.code,
-      name: action.store,
-      code: action.code,
-      area: action.area,
-      manager: action.areaManager,
-    }])).values()].sort((a, b) => a.name.localeCompare(b.name))
-    const matchingStores = stores.filter(store => !query || `${store.name} ${store.code}`.toLowerCase().includes(query)
+    const matchingActions = actions.filter(action => matchesReportStore(action.store, action.code, query)
+      || action.title.toLowerCase().includes(query))
+    const storesById = new Map<string, FraReportStore>()
+    for (const action of actions) {
+      const id = action.storeId || action.code
+      storesById.set(id, { id, name: action.store, code: action.code, area: action.area, manager: action.areaManager, documents: [] })
+    }
+    for (const store of reportStores) storesById.set(store.id, store)
+    const stores = [...storesById.values()].sort((a, b) => a.name.localeCompare(b.name))
+    const matchingStores = stores.filter(store => matchesReportStore(store.name, store.code, query)
       || actions.some(action => (action.storeId || action.code) === store.id && action.title.toLowerCase().includes(query)))
     const openedStore = stores.find(store => store.id === storeFilter)
     const storeActions = actions.filter(action => (action.storeId || action.code) === storeFilter)
@@ -165,6 +177,7 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
       return { key, area, manager, stores: matchingStores.filter(store => store.area === area && (store.manager || 'Not confirmed') === manager), actions: actions.filter(action => action.area === area && (action.areaManager || 'Not confirmed') === manager) }
     }).filter(group => group.stores.length > 0)
 
+    const formatDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB')
     return <main className="min-h-full bg-[#f5f7f8] px-4 py-7 text-slate-900 md:px-8 md:py-10">
       <div className="mx-auto max-w-6xl">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-700">Fire Risk Assessments</p>
@@ -186,15 +199,15 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
               <span className="mt-4 block text-xs font-semibold text-slate-600">{action.priority} priority · {stageLabel(action)}</span>
               <span className="mt-2 block text-xs text-slate-500">{action.area} · Area Manager: {action.areaManager || 'Not confirmed'}</span>
             </button>)}</div>
-            {matchingActions.length === 0 && <p className="py-8 text-sm text-slate-600">No FRA actions match your search.</p>}
-          </section> : <div className="mt-6 space-y-8">{managerGroups.map(group => <section key={group.key} aria-label={`${group.area} stores`}>
+            {matchingActions.length === 0 && <p className="py-8 text-sm text-slate-600">No FRA actions match your search. {matchingStores.length > 0 && <button type="button" className="font-semibold text-indigo-700 underline" onClick={() => setOverview('stores')}>Show matching stores and reports</button>}</p>}
+          </section> : <div className="mt-6 space-y-8">{!matchingStores.length && <p>No stores match your search.</p>}{managerGroups.map(group => <section key={group.key} aria-label={`${group.area} stores`}>
             <AreaActionSummary actions={group.actions} manager={group.manager} />
             <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{group.stores.map(store => {
               const count = actions.filter(action => (action.storeId || action.code) === store.id).length
               return <button key={store.id} type="button" onClick={() => { setActionModalOpen(false); setStoreFilter(store.id) }} className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-indigo-400 hover:shadow-md">
                 <span className="block text-lg font-bold">{store.name}</span>
                 <span className="mt-1 block text-sm text-slate-600">{store.code} · {store.area}</span>
-                <span className="mt-5 block text-sm font-semibold text-indigo-700">{count} FRA {count === 1 ? 'action' : 'actions'} →</span>
+                <span className="mt-5 block text-sm font-semibold text-indigo-700">{store.documents.length > 0 && <>{store.documents.length} {store.documents.length === 1 ? 'PDF' : 'PDFs'} · </>}{count} {count === 1 ? 'action' : 'actions'} →</span>
                 <span className="mt-2 block text-xs text-slate-500">Area Manager: {store.manager || 'Not confirmed'}</span>
               </button>
             })}</div>
@@ -202,17 +215,25 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
         </> : <>
           <button type="button" onClick={() => { setActionModalOpen(false); setStoreFilter('all') }} className="mt-6 text-sm font-semibold text-indigo-700 hover:underline">{overview === 'actions' ? '← All actions' : '← All stores'}</button>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div><h2 className="text-2xl font-bold">{openedStore.name}</h2><p className="mt-1 text-sm text-slate-600">{openedStore.code} · {openedStore.area} · Area Manager: {openedStore.manager || 'Not confirmed'}</p><p className="mt-3 font-semibold">{storeActions.length} actions from the FRA</p></div>
-            {(!liveMode || storeActions.some(action => action.fraAvailable)) && <button type="button" onClick={() => setPdfModalOpen(true)} className="rounded-xl border border-indigo-300 px-4 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">Open current FRA PDF</button>}
+            <div><h2 className="text-2xl font-bold">{openedStore.name}</h2><p className="mt-1 text-sm text-slate-600">{openedStore.code} · {openedStore.area} · Area Manager: {openedStore.manager || 'Not confirmed'}</p><p className="mt-3 font-semibold">{storeActions.length} {storeActions.length === 1 ? 'action' : 'actions'} in the register</p></div>
+            <div className="flex flex-wrap gap-2">
+              {liveMode ? openedStore.documents.map(document => (
+                <button key={document.id} type="button" onClick={() => setPdfDocument(document)}
+                  className="min-h-11 rounded-xl border border-indigo-300 px-4 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">
+                  Open FRA PDF · {formatDate(document.date)}
+                </button>
+              )) : <button type="button" onClick={() => setPdfDocument({ id: 'preview', date: '' })} className="rounded-xl border border-indigo-300 px-4 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">Open current FRA PDF</button>}
+            </div>
           </div>
           <div className="mt-4"><AreaActionSummary actions={actions.filter(action => action.area === openedStore.area && (action.areaManager || 'Not confirmed') === (openedStore.manager || 'Not confirmed'))} manager={openedStore.manager || 'Not confirmed'} /></div>
-          <Dialog open={pdfModalOpen} onOpenChange={setPdfModalOpen}>
+          <Dialog open={Boolean(pdfDocument)} onOpenChange={open => { if (!open) setPdfDocument(null) }}>
             <DialogContent className="md:top-[3dvh] md:h-[94dvh] md:max-h-[94dvh] md:max-w-[min(96vw,1200px)] md:p-4">
-              <DialogTitle className="pr-12 text-lg">{openedStore.name} · Current FRA</DialogTitle>
+              <DialogTitle className="pr-12 text-lg">{openedStore.name} · FRA {pdfDocument?.date && formatDate(pdfDocument.date)}</DialogTitle>
               <DialogDescription>Review the saved fire risk assessment without leaving the action board.</DialogDescription>
-              {pdfModalOpen && <SavedFraPdfViewer key={openedStore.id} url={liveMode ? `/api/fra-actions/pdf?storeId=${encodeURIComponent(openedStore.id)}` : `/api/fra-action-history/pdf?storeId=${encodeURIComponent(openedStore.id)}&kind=current&inline=1`} label={`${openedStore.name} current FRA PDF`} />}
+              {pdfDocument && <SavedFraPdfViewer key={pdfDocument.id} url={liveMode ? `/api/fra-actions/pdf?storeId=${encodeURIComponent(openedStore.id)}&documentId=${encodeURIComponent(pdfDocument.id)}` : `/api/fra-action-history/pdf?storeId=${encodeURIComponent(openedStore.id)}&kind=current&inline=1`} label={`${openedStore.name} current FRA PDF`} />}
             </DialogContent>
           </Dialog>
+          {storeActions.length === 0 ? <p className="mt-5 rounded-xl bg-white p-5 text-sm text-slate-700">There are no actions in the register for this site. Check the saved report for its recommendations.</p> :
           <section aria-label={`${openedStore.name} FRA action board`} className="mt-5 overflow-x-auto pb-3">
             <div className="grid min-w-[1050px] grid-cols-5 gap-3">{[
               { name: 'New', stages: ['new'] }, { name: 'Seen', stages: ['seen'] }, { name: 'Addressed · add evidence', stages: ['booked', 'made_safe'] }, { name: 'KSS review', stages: ['review'] }, { name: 'Closed', stages: ['closed'] },
@@ -220,8 +241,8 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
               const cards = storeActions.filter(action => column.stages.includes(action.stage))
               return <div key={column.name} className="min-h-64 rounded-2xl border border-slate-200 bg-slate-100/80 p-3"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">{column.name}</h3><span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold">{cards.length}</span></div>{cards.map(action => <button key={action.id} type="button" onClick={() => { setSelectedId(action.id); setEvidence(null); setActionPdfOpen(false); setActionModalOpen(true) }} className={`mb-2 w-full rounded-xl border bg-white p-3 text-left shadow-sm hover:border-indigo-400 ${selectedId === action.id ? 'border-indigo-500' : 'border-slate-200'}`}><span className="text-xs font-bold text-indigo-700">{action.priority} priority</span><p className="mt-2 text-sm font-semibold leading-5">{action.title}</p><p className="mt-2 text-xs text-slate-500">{action.detail}</p></button>)}</div>
             })}</div>
-          </section>
-          <Dialog open={actionModalOpen && storeActions.some(action => action.id === selectedId)} onOpenChange={open => { setActionModalOpen(open); if (!open) setActionPdfOpen(false) }}>
+          </section>}
+          {selected && <Dialog open={actionModalOpen && storeActions.some(action => action.id === selectedId)} onOpenChange={open => { setActionModalOpen(open); if (!open) setActionPdfOpen(false) }}>
             <DialogContent className={`!flex !flex-col !items-stretch !justify-start !gap-4 overscroll-contain ${actionPdfOpen ? 'md:top-[3dvh] md:h-[94dvh] md:max-h-[94dvh] md:max-w-[min(96vw,1200px)] md:p-4' : 'md:max-w-xl'}`}>
             <button type="button" onClick={() => actionPdfOpen ? setActionPdfOpen(false) : setActionModalOpen(false)} className="mr-12 inline-flex min-h-11 w-fit items-center text-sm font-semibold text-indigo-700 hover:underline">
               ← {actionPdfOpen ? 'Back to action' : 'Back to actions'}
@@ -245,7 +266,7 @@ export function FraActionPlansClient({ sourceActions = exampleActions, fraHref, 
             {!liveMode && <p className="mt-5 text-xs text-slate-500">Changes in this preview are not saved.</p>}
             </>}
             </DialogContent>
-          </Dialog>
+          </Dialog>}
         </>}
       </div>
     </main>

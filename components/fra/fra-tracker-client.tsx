@@ -180,6 +180,11 @@ export function FRATrackerClient({ stores, userRole, initialStoreId }: FRATracke
                 Track Fire Risk Assessments for stores that have completed audits. FRAs must be renewed every 12 months.
               </p>
             </div>
+            {(userRole === 'admin' || userRole === 'ops') && (
+              <Link href="/fra-action-plans?view=stores" prefetch={false} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+                Browse saved FRA PDFs
+              </Link>
+            )}
             {isStudioRole(userRole) && visitFraEnabled() && (
               <Link href="/audit-studio/fra-pilot" prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#20352b] px-4 font-semibold text-white">
                 <Flame size={17} aria-hidden /> Review Audit Studio FRAs

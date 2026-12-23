@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   const { data, error } = await createAdminSupabaseClient().storage.from('fa-attachments').download(path)
   if (error || !data) return new NextResponse(null, { status: 404 })
   await recordOpen()
-  return new NextResponse(Buffer.from(await data.arrayBuffer()), { headers: {
+  return new NextResponse(data.stream(), { headers: {
     'Content-Type': 'application/pdf',
     'Content-Disposition': 'inline',
     'Cache-Control': 'private, no-store',
