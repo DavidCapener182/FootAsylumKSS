@@ -117,10 +117,12 @@ export function MobileTabBar({ userRole }: { userRole?: UserRole | null }) {
       <div className="relative mx-auto max-w-[392px]" ref={morePanelRef}>
         <div
           className={cn(
-            'absolute inset-x-0 bottom-full z-10 overflow-y-auto overscroll-contain mb-2 origin-bottom rounded-[28px] border border-slate-200/90 bg-[rgba(248,250,252,0.96)] p-3 shadow-[0_18px_38px_rgba(15,23,42,0.16)] backdrop-blur-2xl transition-all duration-300 ease-out',
+            'absolute inset-x-0 bottom-full z-10 overflow-y-auto overscroll-contain mb-2 origin-bottom rounded-[28px] border border-slate-200/90 bg-[rgba(248,250,252,0.96)] p-3 shadow-[0_18px_38px_rgba(15,23,42,0.16)] backdrop-blur-2xl motion-safe:duration-150 ease-out',
+            // Only transition visibility when closing. On open, the first link
+            // needs to be visible immediately to receive keyboard focus.
             moreOpen
-              ? 'pointer-events-auto visible translate-y-0 scale-100 opacity-100'
-              : 'pointer-events-none invisible translate-y-3 scale-[0.96] opacity-0'
+              ? 'pointer-events-auto visible translate-y-0 scale-100 opacity-100 motion-safe:transition-[transform,opacity]'
+              : 'pointer-events-none invisible motion-safe:translate-y-2 motion-safe:scale-[0.985] opacity-0 motion-safe:transition-[transform,opacity,visibility]'
           )}
           id="mobile-more-options"
           ref={moreOptions}
@@ -138,7 +140,7 @@ export function MobileTabBar({ userRole }: { userRole?: UserRole | null }) {
                   href={documentHref(item.href, store)}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-2 text-center text-[10px] font-semibold transition-all',
+                    'flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-2 text-center text-[10px] font-semibold motion-safe:transition-colors',
                     isActive
                       ? 'border-slate-300 bg-white text-slate-900 shadow-[0_8px_20px_rgba(15,23,42,0.09)]'
                       : 'border-slate-200 bg-slate-50/80 text-slate-600 active:bg-white'
@@ -165,7 +167,7 @@ export function MobileTabBar({ userRole }: { userRole?: UserRole | null }) {
                 href={documentHref(item.href, store)}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[15px] px-1 py-1.5 text-[10px] font-semibold tracking-[0.01em] transition-[background-color,color,box-shadow]',
+                  'flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[15px] px-1 py-1.5 text-[10px] font-semibold tracking-[0.01em] motion-safe:transition-colors',
                   isActive
                     ? 'bg-[#0e1925] text-white shadow-[0_8px_20px_rgba(14,25,37,0.22)]'
                     : 'text-slate-600 active:bg-white'
@@ -187,7 +189,7 @@ export function MobileTabBar({ userRole }: { userRole?: UserRole | null }) {
             type="button"
             onClick={() => setMoreOpen((prev) => !prev)}
             className={cn(
-              'flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[15px] px-1 py-1.5 text-[10px] font-semibold tracking-[0.01em] transition-[background-color,color,box-shadow] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white',
+              'flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[15px] px-1 py-1.5 text-[10px] font-semibold tracking-[0.01em] motion-safe:transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white',
               moreActive
                 ? 'bg-[#0e1925] text-white shadow-[0_8px_20px_rgba(14,25,37,0.22)]'
                 : moreOpen

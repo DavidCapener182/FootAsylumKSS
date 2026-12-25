@@ -156,7 +156,7 @@ async function setup(page: Page, filled = false, plan?: "upcoming" | "draft" | "
       return route.fulfill({ json: { audit: draft, template: TEMPLATE, evidence: [] } });
     }
     if (path.endsWith("/evidence") && req.method() === "POST")
-      return route.fulfill({ json: { status: "ready" } });
+      return route.fulfill({ json: { status: "ready", id: req.postDataJSON().id, audit_id: audit.id } });
     if (
       path.endsWith("/complete") &&
       req.method() === "POST" &&
@@ -213,6 +213,23 @@ async function sections(page: Page) {
   if (await toggle.isVisible()) await toggle.click();
   return page.getByRole("navigation", { name: "Audit sections" });
 }
+
+test("the library switches with the keyboard and respects reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setup(page);
+  const tabs = page.getByRole("group", { name: "Audit status" });
+  const drafts = tabs.getByRole("button", { name: /^Drafts/ });
+  const completed = tabs.getByRole("button", { name: /^Completed/ });
+  await expect(drafts).toHaveAttribute("aria-pressed", "true");
+  await completed.press("Enter");
+  await expect(completed).toHaveAttribute("aria-pressed", "true");
+  await expect(drafts).toHaveAttribute("aria-pressed", "false");
+  await expect(tabs).toHaveAttribute("data-tab", "completed");
+  await drafts.click();
+  await expect(drafts).toHaveAttribute("aria-pressed", "true");
+  expect(await tabs.evaluate(el => getComputedStyle(el, "::before").transitionDuration)).toBe("0s");
+  await expect(page.getByRole("button", { name: /Continue audit/ })).toBeVisible();
+});
 
 test("every section fits the viewport and has the right checks and reachable navigation", async ({
   page,
@@ -445,6 +462,96 @@ test("device edits survive leaving offline and sync on reconnect without allowin
   expect(audit.document.site.previousReport).toBe("");
   await context.setOffline(false);
   await expect.poll(() => audit.document.site.previousReport).toBe("Saved without signal");
+});
+
+test("evidence shows partial failure and waits for the draft to save after retry", async ({ page, context }) => {
+  const audit = await setup(page);
+  await openDraft(page);
+  const uploaded: string[] = [];
+  let releasePhoto!: () => void, releaseDraft!: () => void;
+  const pausePhoto = new Promise<void>(resolve => { releasePhoto = resolve; });
+  const pauseDraft = new Promise<void>(resolve => { releaseDraft = resolve; });
+  await page.route(`**/audits/${audit.id}/evidence`, async route => {
+    const name = route.request().postDataJSON().name;
+    uploaded.push(name);
+    if (name === "second.png" && uploaded.filter(n => n === name).length === 1) {
+      await pausePhoto;
+      return route.fulfill({ status: 503, json: { error: "Photo interrupted" } });
+    }
+    await route.fallback();
+  });
+  await page.route(`**/audits/${audit.id}`, async route => {
+    if (route.request().method() === "PUT") await pauseDraft;
+    await route.fallback();
+  });
+  await context.setOffline(true);
+  await expect(page.getByRole("button", { name: /save status, offline/ })).toBeVisible();
+  const buffer = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.getByLabel("Choose photos or PDF files").setInputFiles(
+    ["first.png", "second.png"].map(name => ({ name, mimeType: "image/png", buffer })),
+  );
+  const status = (name: string) => page.locator(".studio-photo").filter({ has: button(page, "View " + name) }).locator(".studio-file-state");
+  const saved = page.getByRole("button", { name: /save status, Saved online/ });
+  try {
+    await expect(status("first.png")).toContainText("On device");
+    await expect(status("second.png")).toContainText("On device");
+    await context.setOffline(false);
+    await expect(status("first.png")).toContainText("Saved online");
+    await expect(status("second.png")).toContainText("Uploading");
+    await expect(page.getByRole("button", { name: /save status, 1 of 2 attachments/ })).toContainText("1/2 files");
+    releasePhoto();
+    await expect(status("second.png")).toContainText("Retry needed");
+    await expect(status("first.png")).toContainText("Saved online");
+    await expect(saved).toHaveCount(0);
+    await button(page, "Retry sync for second.png").click();
+    await expect(status("second.png")).toContainText("Saved online");
+    await expect(page.getByRole("button", { name: /save status, .*Saving draft/ })).toContainText("Saving draft");
+    await expect(saved).toHaveCount(0);
+    expect(audit.document.evidence).toHaveLength(0);
+    releaseDraft();
+    await expect(saved).toBeVisible();
+    expect(audit.document.evidence).toHaveLength(2);
+    expect(uploaded.sort()).toEqual(["first.png", "second.png", "second.png"]);
+  } finally {
+    releasePhoto();
+    releaseDraft();
+    await context.setOffline(false);
+  }
+});
+
+test("a failed draft save keeps the confirmed attachment online and retries only the draft", async ({ page }) => {
+  const audit = await setup(page);
+  await openDraft(page);
+  let uploads = 0, saves = 0;
+  await page.route(`**/audits/${audit.id}/evidence`, async route => {
+    uploads++;
+    await route.fallback();
+  });
+  await page.route(`**/audits/${audit.id}`, async route => {
+    if (route.request().method() === "PUT" && ++saves === 1)
+      return route.fulfill({ status: 503, json: { error: "Draft save interrupted" } });
+    await route.fallback();
+  });
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  await page.getByLabel("Choose photos or PDF files").setInputFiles({
+    name: "policy.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()),
+  });
+  const saved = page.getByRole("button", { name: /save status, Saved online/ });
+  const editor = page.getByRole("region", { name: "Audit questions" });
+  await expect(editor.getByRole("alert")).toContainText("Draft save interrupted");
+  await expect(page.getByRole("button", { name: /save status, Needs attention/ })).toContainText("Check save");
+  await expect(page.locator(".studio-file-state")).toContainText("Saved online");
+  await expect(saved).toHaveCount(0);
+  expect(audit.document.evidence).toHaveLength(0);
+  await button(page, "Retry sync").click();
+  await expect(saved).toBeVisible();
+  expect(audit.document.evidence).toHaveLength(1);
+  expect(uploads).toBe(1);
+  expect(saves).toBe(2);
 });
 
 test("an evidence photo and caption survive reload until removal is confirmed", async ({ page }) => {

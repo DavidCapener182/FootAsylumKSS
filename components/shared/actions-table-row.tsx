@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { TableCell, TableRow } from '@/components/ui/table'
+import { isOverdueAction } from '@/features/actions/summary'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { DeleteActionButton } from '@/components/shared/delete-action-button'
 import { CloseActionButton } from '@/components/shared/close-action-button'
@@ -21,8 +22,7 @@ export function ActionsTableRow({ action, canManageActions = true }: ActionsTabl
   const [modalOpen, setModalOpen] = useState(false)
   const isStoreAction = action.source_type === 'store' || !action.incident_id
   const displayTitle = isStoreAction ? getStoreActionListTitle(action) : action.title
-  const isOverdue = new Date(action.due_date) < new Date() && 
-    !action.archived && !['complete', 'cancelled'].includes(action.status)
+  const isOverdue = isOverdueAction(action)
   const assigneeName = action.assigned_to?.full_name?.trim() || ''
   const assigneeInitials = assigneeName
     ? assigneeName.includes(' ')
@@ -99,21 +99,21 @@ export function ActionsTableRow({ action, canManageActions = true }: ActionsTabl
               }}
             >
               <Eye className="h-3.5 w-3.5 mr-1.5" />
-              View
+              View<span className="sr-only"> {displayTitle}</span>
             </Button>
             {!isStoreAction && canManageActions ? (
               <>
                 <div onClick={(event) => event.stopPropagation()}>
-                  <CloseActionButton actionId={action.id} actionTitle={action.title} currentStatus={action.status} />
+                  <CloseActionButton actionId={action.id} actionTitle={displayTitle} currentStatus={action.status} />
                 </div>
                 <div onClick={(event) => event.stopPropagation()}>
-                  <DeleteActionButton actionId={action.id} actionTitle={action.title} />
+                  <DeleteActionButton actionId={action.id} actionTitle={displayTitle} />
                 </div>
               </>
             ) : null}
             {isStoreAction && canManageActions && !action.archived ? (
               <div onClick={(event) => event.stopPropagation()}>
-                <CloseActionButton actionId={action.id} actionTitle={action.title} currentStatus={action.status} sourceType="store" />
+                <CloseActionButton actionId={action.id} actionTitle={displayTitle} currentStatus={action.status} sourceType="store" />
               </div>
             ) : null}
           </div>

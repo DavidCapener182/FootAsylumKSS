@@ -112,6 +112,77 @@ describe("Retry and conflict protection", () => {
       await (await getFiles(d.userId, d.bundle.audit.id))[0].file.text(),
     ).toBe("retained bytes");
   });
+  it("identifies concurrent file outcomes, preserves the failed file and only retries pending uploads", async () => {
+    const d = draft();
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    d.document.evidence = ids.map(id => ({ id, questionId: "09.02", caption: "", location: "" }));
+    await saveWithFiles(d, ids.map(id => ({
+      id, userId: d.userId, auditId: d.bundle.audit.id, file: new Blob([id]),
+      name: id + ".jpg", type: "image/jpeg", synced: false,
+    })));
+    let retry = false;
+    const reservations: string[] = [];
+    let putCount = 0;
+    const progress = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async (_url, request) => {
+      if (request.method === "PUT") putCount++;
+      if (request.method !== "POST") return response(d.bundle);
+      const { id } = JSON.parse(request.body);
+      reservations.push(id);
+      if (!retry && id === ids[1]) return response({ error: "Upload interrupted" }, 503);
+      return response({ id, audit_id: d.bundle.audit.id, status: "ready" });
+    }));
+
+    await expect(syncDraft(d, progress)).rejects.toMatchObject({ status: 503 });
+    expect(putCount).toBe(0);
+    for (const id of ids)
+      expect(progress).toHaveBeenCalledWith(0, 3, { id, state: "uploading" });
+    expect(progress).toHaveBeenCalledWith(0, 3, { id: ids[1], state: "failed" });
+    for (const id of [ids[0], ids[2]])
+      expect(progress).toHaveBeenCalledWith(expect.any(Number), 3, { id, state: "online" });
+    expect(progress).toHaveBeenLastCalledWith(2, 3, expect.objectContaining({ state: "online" }));
+    const files = await getFiles(d.userId, d.bundle.audit.id);
+    const pending = files.filter(f => !f.synced);
+    expect(pending).toHaveLength(1);
+    expect(await pending[0].file.text()).toBe(ids[1]);
+
+    retry = true;
+    reservations.length = 0;
+    progress.mockClear();
+    await syncDraft(d, progress);
+    expect(reservations).toEqual([ids[1]]);
+    expect(progress).toHaveBeenLastCalledWith(1, 1, { id: ids[1], state: "online" });
+    expect(putCount).toBe(1);
+    expect((await getFiles(d.userId, d.bundle.audit.id)).every(f => f.synced)).toBe(true);
+  });
+  it.each([
+    { status: "pending" }, { id: "different-file" }, { audit_id: "different-audit" },
+  ])("does not mark an unconfirmed file online (%j), even on HTTP success", async invalid => {
+    const d = draft(), id = randomUUID(), auditId = d.bundle.audit.id;
+    d.document.evidence = [{ id, questionId: "09.02", caption: "", location: "" }];
+    await saveWithFiles(d, [{
+      id, auditId, userId: d.userId, file: new Blob(["bytes"]), name: "aisle.jpg", type: "image/jpeg", synced: false,
+    }]);
+    const reservation = { id, audit_id: auditId, status: "pending", existing: true };
+    const confirmed = { id, audit_id: auditId, status: "ready" };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response(d.bundle))
+      .mockResolvedValueOnce(response(reservation))
+      .mockResolvedValueOnce(response({ ...confirmed, ...invalid }));
+    vi.stubGlobal("fetch", fetch);
+    const progress = vi.fn();
+    await expect(syncDraft(d, progress)).rejects.toMatchObject({ status: 503 });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(progress).toHaveBeenLastCalledWith(0, 1, { id, state: "failed" });
+    expect((await getFiles(d.userId, auditId))[0].synced).toBe(false);
+    fetch.mockResolvedValueOnce(response(d.bundle))
+      .mockResolvedValueOnce(response(reservation))
+      .mockResolvedValueOnce(response(confirmed))
+      .mockResolvedValueOnce(response(d.bundle));
+    await syncDraft(d, progress);
+    expect(progress).toHaveBeenLastCalledWith(1, 1, { id, state: "online" });
+    expect((await getFiles(d.userId, auditId))[0].synced).toBe(true);
+  });
   it("retries the same operation ID after a lost save response", async () => {
     const d = draft(),
       server = { ...d.bundle, audit: { ...d.bundle.audit, revision: 4 } };

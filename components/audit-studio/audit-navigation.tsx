@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { describeUpload, type UploadProgress } from "@/lib/audit-studio/upload-status";
 import { checkLabel, sectionGuide } from "@/lib/audit-studio/visit-guide";
 import { auditLabel } from "@/lib/audit/cycles";
 import { formatScore, type ReviewDetail } from "@/lib/audit-studio/scoring";
@@ -67,7 +68,7 @@ export function AuditHeader({
   progress: Progress;
   online: boolean;
   status: string;
-  upload: string;
+  upload?: UploadProgress;
   readOnly: boolean;
   busy: boolean;
   onBack: () => void;
@@ -78,16 +79,13 @@ export function AuditHeader({
   const error = status === "Needs attention";
   const local = status === "Saved on this device";
   const saving = status.startsWith("Saving") || status === "Syncing" || !!upload;
+  const uploading = upload && upload.done < upload.total;
   const StatusIcon = error ? AlertCircle : !online ? WifiOff : saving ? Loader2 : local ? Smartphone : Cloud;
-  const label = error
-    ? "Check save"
-    : !online
-      ? "Offline"
-      : saving
-        ? "Saving"
-        : local
-          ? "On device"
-          : "Saved";
+  let label = local ? "On device" : "Saved";
+  if (saving) label = upload?.total ? "Saving draft" : "Saving";
+  if (uploading) label = upload.total === 1 ? "Uploading" : `${upload.done}/${upload.total} files online`;
+  if (!online) label = "Offline";
+  if (error) label = "Check save";
   return (
     <header className="studio-toolbar">
       <button className="studio-exit" aria-label="Back to Audit Studio" disabled={busy} onClick={onBack}>
@@ -106,10 +104,10 @@ export function AuditHeader({
       <button
         className="studio-save"
         data-warning={error || !online || local}
-        aria-label={`Audit tools and save status, ${online ? upload || status : "offline"}`}
+        aria-label={`Audit tools and save status, ${online ? describeUpload(upload) || (upload ? "Saving draft" : status) : "offline"}`}
         onClick={showTools}
       >
-        <StatusIcon className={online && saving ? "animate-spin" : ""} size={17} />
+        <StatusIcon aria-hidden className={StatusIcon === Loader2 ? "motion-safe:animate-spin" : ""} size={17} />
         <span role="status">{label}</span>
         <ChevronDown size={14} />
       </button>
@@ -126,7 +124,7 @@ export function AuditHeader({
         aria-valuenow={progress.answered}
         className="studio-progress"
       >
-        <span style={{ width: `${progress.percent}%` }} />
+        <span style={{ transform: `scaleX(${progress.percent / 100})` }} />
       </div>
     </header>
   );
@@ -227,7 +225,7 @@ export function SectionList({
           <span>{progress.percent}%</span>
         </div>
         <div className="studio-track">
-          <span style={{ width: `${progress.percent}%` }} />
+          <span style={{ transform: `scaleX(${progress.percent / 100})` }} />
         </div>
         <div className="studio-index-stats">
           <span>Audit score</span>
@@ -419,7 +417,7 @@ export function AuditTools({
   bundle: AuditBundle;
   doc: AuditDocument;
   status: string;
-  upload: string;
+  upload?: UploadProgress;
   online: boolean;
   readOnly: boolean;
   prepared: boolean;
@@ -455,8 +453,9 @@ export function AuditTools({
               {online ? "Online" : "Offline"}
             </h3>
             <p role="status">
-              {upload ||
-                (!online && status === "Saved online" ? "Saved online before disconnecting" : status)}
+              {online && upload
+                ? describeUpload(upload) || "Saving draft…"
+                : !online && status === "Saved online" ? "Saved online before disconnecting" : status}
             </p>
             {bundle.audit.status === "draft" && (
               <>
@@ -465,7 +464,7 @@ export function AuditTools({
                   onClick={sync}
                   disabled={!online || readOnly || busy || status === "Syncing" || !!upload}
                 >
-                  <RefreshCw size={16} /> Sync now
+                  <RefreshCw size={16} /> {status === "Needs attention" ? "Retry sync" : "Sync now"}
                 </button>
                 <div className="border-t pt-4">
                   <h3 className="text-base font-semibold">Work offline</h3>

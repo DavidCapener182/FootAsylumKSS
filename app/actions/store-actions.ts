@@ -34,10 +34,11 @@ export async function completeStoreAction(actionId: string) {
     .select('id, store_id')
     .maybeSingle()
   if (error) throw new Error(`Unable to complete store action: ${error.message}`)
+  if (!action) throw new Error('No action changed. Refresh the list to see the latest status.')
   revalidatePath('/actions')
   revalidatePath('/audit-tracker')
   revalidatePath('/dashboard')
-  if (action) revalidatePath(`/stores/${action.store_id}`)
+  revalidatePath(`/stores/${action.store_id}`)
 }
 
 export interface CreateStoreActionInput {

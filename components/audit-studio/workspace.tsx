@@ -231,7 +231,7 @@ export function AuditStudioWorkspace({ initial, offline = false, openingVisit = 
     return (
       <div className="studio-surface audit-studio-editor">
         <p role="status" className="studio-file-status">
-          <Loader2 size={24} className="animate-spin" aria-hidden />
+          <Loader2 size={24} className="motion-safe:animate-spin" aria-hidden />
           Opening visit…
         </p>
       </div>

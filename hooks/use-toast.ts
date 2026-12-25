@@ -27,7 +27,7 @@ export function toast({ title, description, variant }: Omit<Toast, 'id'>) {
 
   setTimeout(() => {
     dispatch(memoryState.filter((t) => t.id !== id))
-  }, 4000)
+  }, variant === 'destructive' ? 10000 : 4000)
 
   return id
 }

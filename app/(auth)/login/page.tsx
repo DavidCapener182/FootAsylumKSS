@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { WorkspaceBrand } from '@/components/layout/workspace-brand'
 import Link from 'next/link'
-import { Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -73,7 +73,7 @@ function LoginContent() {
     <div className="min-h-screen bg-[#071321]">
       <div className="grid min-h-screen grid-rows-[auto_1fr] lg:grid-rows-1 lg:grid-cols-[minmax(0,1.04fr)_minmax(460px,0.96fr)]">
         <section className="login-brand-panel relative flex overflow-hidden bg-[#171b20] px-6 py-8 text-white sm:px-10 lg:min-h-screen lg:px-14 lg:py-12">
-          <div className="absolute inset-0 opacity-20 bg-[linear-gradient(125deg,transparent_60%,#ffffff12_60%,#ffffff12_61%,transparent_61%)]" />
+          <div aria-hidden className="absolute inset-0 opacity-20 motion-safe:animate-in motion-safe:slide-in-from-left-4 motion-safe:duration-500 bg-[linear-gradient(125deg,transparent_60%,#ffffff12_60%,#ffffff12_61%,transparent_61%)]" />
           <div className="relative z-10 flex w-full max-w-2xl flex-col justify-between">
             <div className="flex items-center gap-3">
               <WorkspaceBrand className="text-white" />
@@ -172,12 +172,13 @@ function LoginContent() {
                 </div>
               )}
               {success && (
-                <div className="text-sm text-green-700 bg-green-50 p-3 rounded-md border border-green-200">
+                <div role="status" className="text-sm text-green-700 bg-green-50 p-3 rounded-md border border-green-200">
                   {success}
                 </div>
               )}
-              <Button type="submit" className="min-h-[44px] w-full bg-[#0e1925] text-white hover:bg-[#143457]" disabled={loading}>
-                {loading ? 'Signing in...' : 'Sign in'}
+              <Button type="submit" className="min-h-[44px] w-full bg-[#0e1925] text-white hover:bg-[#143457]" disabled={loading} aria-busy={loading}>
+                {loading && <Loader2 size={16} aria-hidden className="motion-safe:animate-spin" />}
+                {loading ? 'Signing in…' : 'Sign in'}
               </Button>
               <div className="text-center">
                 <Link

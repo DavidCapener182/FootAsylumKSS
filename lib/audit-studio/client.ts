@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import { STUDIO_BUCKET } from "./template";
 import { getFiles, markFileSynced } from "./device-store";
 import type { AuditBundle, DeviceDraft, Evidence } from "./types";
+import type { FileUpload } from "./upload-status";
 import { makePreview } from "./preview";
 import { api, ApiError } from "./requests";
 export { api, ApiError, studioError } from "./requests";
@@ -64,7 +65,7 @@ export async function cacheStoredEvidence(draft: DeviceDraft) {
 }
 export async function syncDraft(
   draft: DeviceDraft,
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (done: number, total: number, update?: FileUpload) => void,
   shouldContinue: () => boolean = () => true,
 ): Promise<AuditBundle> {
   const assertActive = () => {
@@ -98,6 +99,7 @@ export async function syncDraft(
   onProgress?.(0, pending.length);
   const uploadOne = async (file: (typeof pending)[number]) => {
     assertActive();
+    onProgress?.(done, pending.length, { id: file.id, state: "uploading" });
     const ref = draft.document.evidence.find((e) => e.id === file.id)!;
     const reservation = await api<Evidence & { existing?: boolean }>(
       `audits/${draft.bundle.audit.id}/evidence`,
@@ -113,19 +115,24 @@ export async function syncDraft(
           .map((e) => e.id),
       },
     );
+    // An HTTP success alone can't confirm this file (e.g. an expired session).
+    const matches = (row: Evidence) => row?.id === file.id && row.audit_id === draft.bundle.audit.id;
+    const unconfirmed = () => new ApiError("Couldn't confirm the attachment. Retry sync from this device.", 503);
+    if (!matches(reservation)) throw unconfirmed();
     if (reservation.status !== "ready") {
+      if (reservation.status !== "pending") throw unconfirmed();
+      const confirm = async () => {
+        const saved = await api<Evidence>(`audits/${draft.bundle.audit.id}/evidence/${file.id}`, "POST", {});
+        if (!matches(saved) || saved.status !== "ready") throw unconfirmed();
+      };
       // A completed upload can outlive a lost confirmation response. Check it before sending bytes again.
       let uploaded = false;
       if (reservation.existing) {
         try {
-          await api(
-            `audits/${draft.bundle.audit.id}/evidence/${file.id}`,
-            "POST",
-            {},
-          );
+          await confirm();
           uploaded = true;
         } catch (error) {
-          if (error instanceof ApiError && error.status !== 422) throw error;
+          if (!(error instanceof ApiError) || error.status !== 422) throw error;
         }
       }
       if (!uploaded) {
@@ -170,15 +177,12 @@ export async function syncDraft(
             })
             .catch(reject);
         });
-        await api(
-          `audits/${draft.bundle.audit.id}/evidence/${file.id}`,
-          "POST",
-          {},
-        );
+        await confirm();
       }
     }
     await markFileSynced(file);
-    onProgress?.(++done, pending.length);
+    done++;
+    onProgress?.(done, pending.length, { id: file.id, state: "online" });
   };
   let index = 0,
     failure: unknown;
@@ -189,6 +193,7 @@ export async function syncDraft(
         await uploadOne(file);
       } catch (e) {
         failure = e;
+        onProgress?.(done, pending.length, { id: file.id, state: "failed" });
       }
     }
   };

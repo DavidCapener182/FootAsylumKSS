@@ -138,7 +138,7 @@ export function EvidenceViewer({
             </div>
           ) : !media ? (
             <p role="status" className="studio-file-status">
-              <Loader2 className="animate-spin" size={22} />
+              <Loader2 className="motion-safe:animate-spin" size={22} />
               Opening file…
             </p>
           ) : media.pdf ? (

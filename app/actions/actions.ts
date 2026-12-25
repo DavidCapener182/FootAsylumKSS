@@ -135,14 +135,18 @@ export async function deleteAction(id: string) {
     .eq('id', id)
     .single()
 
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from('fa_actions')
     .delete()
     .eq('id', id)
+    .select('id')
+    .maybeSingle()
 
   if (error) {
     throw new Error(`Failed to delete action: ${error.message}`)
   }
+
+  if (!deleted) throw new Error('No action changed. Refresh the list to see the latest status.')
 
   if (currentAction?.incident_id) {
     // Check if we need to update incident status after deleting action

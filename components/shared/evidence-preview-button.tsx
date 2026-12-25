@@ -48,7 +48,7 @@ export function EvidencePreviewButton({ href, title = 'Revisit evidence', filena
         {loaded && <a href={loaded.url} download={loaded.filename} className="inline-flex min-h-11 max-w-full w-fit items-center gap-2 break-all rounded border border-slate-300 px-3 text-sm font-semibold"><Download className="h-4 w-4" aria-hidden="true" />Download {loaded.filename}</a>}
       </DialogHeader>
       <div className="min-h-0 min-w-0 flex-1 overflow-auto bg-slate-100 p-2 sm:p-4" aria-busy={loading}>
-        {loading && <div role="status" className="flex min-h-48 items-center justify-center gap-2 text-sm"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />Loading evidence…</div>}
+        {loading && <div role="status" className="flex min-h-48 items-center justify-center gap-2 text-sm"><Loader2 className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />Loading evidence…</div>}
         {error && <div role="alert" className="space-y-3 rounded border border-red-200 bg-white p-4 text-sm"><p>{error}</p><button type="button" onClick={() => setAttempt(value => value + 1)} className="min-h-11 rounded border px-4 font-semibold">Retry evidence</button></div>}
         {!loading && !error && loaded && (loaded.mime === 'application/pdf'
           ? <SavedFraPdfViewer key={loaded.url} url={loaded.url} label={loaded.filename} />

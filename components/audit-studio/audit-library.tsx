@@ -3,6 +3,7 @@
 import { visitFraEnabled } from "@/lib/audit-studio/config";
 
 import Link from "next/link";
+import { LoadingRows } from "@/components/ui/loading-rows";
 import { useMemo, useState } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
@@ -15,7 +16,6 @@ import {
   FileCheck2,
   Flame,
   FileText,
-  Loader2,
   MoreHorizontal,
   Plus,
   Search,
@@ -310,7 +310,7 @@ export function AuditLibrary({
           </div>
         )}
         <div className="studio-library-filters">
-          <div className="studio-tabs" role="group" aria-label="Audit status">
+          <div className="studio-tabs" data-tab={tab} role="group" aria-label="Audit status">
             {(["draft", "completed"] as const).map(value => (
               <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>
                 {value === "draft" ? "Drafts" : "Completed"}
@@ -379,10 +379,7 @@ export function AuditLibrary({
         )}
         {!plannedDraft && fraLink}
         {loading ? (
-          <div role="status" className="studio-empty">
-            <Loader2 size={24} className="animate-spin" />
-            Opening Audit Studio…
-          </div>
+          <LoadingRows label="Opening Audit Studio…" />
         ) : matching.length ? (
           <ul
             aria-label={tab === "draft" ? "Draft audits" : "Completed audits"}

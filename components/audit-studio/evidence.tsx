@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Camera, ChevronDown, FileText, Maximize2, Paperclip, Trash2 } from "lucide-react";
+import { AlertCircle, Camera, ChevronDown, CheckCircle2, FileText, Loader2, Maximize2, Paperclip, Smartphone, Trash2 } from "lucide-react";
+import { fileStatus, type FileUploadState } from "@/lib/audit-studio/upload-status";
 import { MAX_QUESTION_EVIDENCE } from "@/lib/audit-studio/template";
 import type { Evidence, EvidenceReference, LocalEvidence } from "@/lib/audit-studio/types";
 import { ConfirmAction, Field } from "./controls";
@@ -12,6 +13,7 @@ type EditEvidence = {
   remove: (id: string) => void;
   readOnly: boolean;
   auditId: string;
+  retrySync?: () => void;
 };
 
 export function EvidenceControls({
@@ -26,7 +28,12 @@ export function EvidenceControls({
   remove,
   children,
   feedback,
+  transfers,
+  checkingFiles,
+  retrySync,
 }: EditEvidence & {
+  transfers?: Record<string, FileUploadState>;
+  checkingFiles?: boolean;
   questionId: string;
   references: EvidenceReference[];
   files: LocalEvidence[];
@@ -99,6 +106,9 @@ export function EvidenceControls({
               <EvidenceCard
                 key={ref.id}
                 reference={ref}
+                transfer={transfers?.[ref.id]}
+                checking={checkingFiles}
+                retrySync={retrySync}
                 file={files.find(f => f.id === ref.id)}
                 stored={stored.find(f => f.id === ref.id)}
                 auditId={auditId}
@@ -114,8 +124,20 @@ export function EvidenceControls({
   );
 }
 
+const states = {
+  checking: { label: "Checking file…", icon: Loader2 },
+  device: { label: "On device", icon: Smartphone },
+  uploading: { label: "Uploading…", icon: Loader2 },
+  online: { label: "Saved online", icon: CheckCircle2 },
+  failed: { label: "Retry needed", icon: AlertCircle },
+  unavailable: { label: "File unavailable", icon: AlertCircle },
+};
+
 function EvidenceCard({
   reference: ref,
+  checking,
+  transfer,
+  retrySync,
   file,
   stored,
   auditId,
@@ -124,6 +146,8 @@ function EvidenceCard({
   remove,
 }: EditEvidence & {
   reference: EvidenceReference;
+  checking?: boolean;
+  transfer?: FileUploadState;
   file?: LocalEvidence;
   stored?: Evidence;
 }) {
@@ -146,8 +170,10 @@ function EvidenceCard({
     setLocalUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [preview, pdf]);
-  const useRemote = broken && !!file?.synced && !!localUrl;
   const label = ref.caption || name;
+  const state = fileStatus(file, stored, transfer, checking);
+  const useRemote = broken && state === "online" && !!localUrl;
+  const { label: statusLabel, icon: Icon } = states[state];
   return (
     <div className="studio-photo">
       {viewing && (
@@ -171,8 +197,10 @@ function EvidenceCard({
           <p>{label} will no longer be included in this audit or its PDF.</p>
         </ConfirmAction>
       )}
-      <button className="studio-photo-open" aria-label={`View ${label}`} onClick={() => setViewing(true)}>
-        {pdf || (broken && !useRemote) ? (
+      <button className="studio-photo-open" disabled={state === "checking" || state === "unavailable"} aria-label={`View ${label}`} onClick={() => setViewing(true)}>
+        {state === "checking" || state === "unavailable" ? (
+          <Icon size={24} aria-hidden />
+        ) : pdf || (broken && !useRemote) ? (
           <span>
             <FileText size={24} />
             {pdf ? "View PDF" : "View attachment"}
@@ -189,7 +217,7 @@ function EvidenceCard({
             />
           )
         )}
-        <Maximize2 size={16} aria-hidden="true" />
+        {state !== "checking" && state !== "unavailable" && <Maximize2 size={16} aria-hidden="true" />}
       </button>
       <div className="studio-photo-text">
         <div className="flex items-center justify-between gap-1">
@@ -198,6 +226,15 @@ function EvidenceCard({
             <button className="studio-remove" aria-label={`Remove ${label}`} onClick={() => setConfirm(true)}>
               <Trash2 size={16} />
             </button>
+          )}
+        </div>
+        <div className="studio-file-state" data-state={state}>
+          <span>
+            <Icon size={15} aria-hidden className={state === "uploading" || state === "checking" ? "motion-safe:animate-spin" : ""} />
+            <span className="sr-only">{name} · </span>{statusLabel}
+          </span>
+          {state === "failed" && !readOnly && retrySync && (
+            <button type="button" onClick={retrySync} aria-label={`Retry sync for ${name}`}>Retry sync</button>
           )}
         </div>
         {(ref.caption || ref.location) && (

@@ -2,10 +2,19 @@
 const nextConfig = {
   reactStrictMode: true,
   webpack(config, { webpack, isServer, dev }) {
-    // The store, tracker, visit and report pages all use the same PDF viewer.
-    // Keep a single cacheable copy across their production browser bundles.
     const groups = config.optimization?.splitChunks?.cacheGroups
     if (!isServer && !dev && groups) {
+      // Most workspace pages use the same button and class name helpers.
+      // Share one cacheable copy across their browser bundles.
+      groups.workspaceControls = {
+        test: /[\\/](?:lib[\\/]utils\.ts|components[\\/]ui[\\/]button\.tsx)$/,
+        name: 'workspace-controls',
+        chunks: 'all',
+        enforce: true,
+        priority: 40,
+      }
+      // The store, tracker, visit and report pages all use the same PDF viewer.
+      // Keep a single cacheable copy across their production browser bundles.
       groups.fraPdfViewer = {
         test: /[\\/]components[\\/]fra[\\/]saved-fra-pdf-viewer\.tsx$/,
         name: 'fra-pdf-viewer',

@@ -40,7 +40,7 @@ const SheetOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/50 backdrop-blur-sm motion-reduce:!animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -48,7 +48,7 @@ const SheetOverlay = React.forwardRef<
 ))
 SheetOverlay.displayName = DialogPrimitive.Overlay.displayName
 
-type SheetSide = "right" | "left"
+type SheetSide = "right" | "left" | "bottom"
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
@@ -61,12 +61,13 @@ const SheetContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed z-50 h-dvh w-full bg-background shadow-2xl outline-none",
-        "sm:w-[420px]",
-        side === "right"
-          ? "right-0 top-0 data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right"
-          : "left-0 top-0 data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:duration-200",
+        "fixed z-50 w-full bg-background shadow-2xl outline-none motion-reduce:!animate-none",
+        side === "bottom"
+          ? "inset-x-0 bottom-0 mx-auto max-h-[92dvh] max-w-xl overflow-y-auto overscroll-contain rounded-t-3xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom"
+          : "top-0 h-dvh sm:w-[420px]",
+        side === "right" && "right-0 data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
+        side === "left" && "left-0 data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
+        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=open]:duration-200",
         className
       )}
       {...props}

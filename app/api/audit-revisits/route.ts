@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePermission, isPermissionError } from '@/lib/permissions'
+import { isStudioRole, studioEnabled } from '@/lib/audit-studio/config'
+import { publishedPhotos } from '@/lib/audit/revisit-photos'
 import { createAdminSupabaseClient } from '@/lib/supabase/admin'
 import { appendRevisit, assertStoreAccess, REVISIT_BUCKET, RevisitError, uuid } from '@/lib/audit/revisit-evidence'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
-const fields = 'id,original_history_id,revisit_date,notes,file_name,file_sha256,file_size,created_at,created_by,replaces_id'
+const fields = 'id,original_history_id,revisit_date,notes,file_name,mime_type,file_sha256,file_size,created_at,created_by,replaces_id'
 function failure(error: unknown) {
   if (isPermissionError(error) || error instanceof RevisitError) return NextResponse.json({ error: error.message }, { status: error.status })
   return NextResponse.json({ error: 'Revisit evidence unavailable. Check the history before retrying.' }, { status: 503 })
@@ -16,9 +18,17 @@ function failure(error: unknown) {
 
 export async function GET(request: NextRequest) {
   try {
-    const { supabase } = await requirePermission('viewEvidence')
+    const { supabase, role, accountStatus } = await requirePermission('viewEvidence')
     const storeId = request.nextUrl.searchParams.get('storeId') || ''
     await assertStoreAccess(supabase, storeId)
+    const canViewAuditPhotos = studioEnabled() && accountStatus === 'active' && isStudioRole(role)
+    const photoHistoryId = request.nextUrl.searchParams.get('photoHistoryId')
+    if (photoHistoryId !== null) {
+      if (!canViewAuditPhotos) throw new RevisitError('Audit Studio access required', 403)
+      if (!uuid.test(photoHistoryId)) throw new RevisitError('Original visit unavailable', 404)
+      const photos = await originalPhotos(storeId, photoHistoryId)
+      return NextResponse.json({ photos }, { headers: { 'Cache-Control': 'private, no-store' } })
+    }
     const admin = createAdminSupabaseClient()
     const evidenceId = request.nextUrl.searchParams.get('evidenceId')
     if (evidenceId) {
@@ -51,8 +61,34 @@ export async function GET(request: NextRequest) {
     const revisits = await admin.from('fa_audit_revisits').select(fields).in('original_history_id', originals.map(row => row.id))
       .order('revisit_date', { ascending: false }).order('created_at', { ascending: false })
     if (revisits.error) throw new RevisitError('Revisit history unavailable', 503)
-    return NextResponse.json({ originals, revisits: revisits.data || [] }, { headers: { 'Cache-Control': 'private, no-store' } })
+    return NextResponse.json({ originals, revisits: revisits.data || [], canViewAuditPhotos }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) { return failure(error) }
+}
+
+// Resolve the published version from the store history, never a caller-supplied
+// audit ID or a guess based on date/score. Keep private storage paths server-side.
+async function originalPhotos(storeId: string, historyId: string) {
+  const admin = createAdminSupabaseClient()
+  const history = await admin.from('fa_store_audit_history').select('id,audit_year,audit_number,visit_date,pdf_path')
+    .eq('store_id', storeId).eq('kind', 'H&S').eq('id', historyId).maybeSingle()
+  if (history.error) throw new RevisitError('Original audit history unavailable', 503)
+  const visit = history.data
+  if (!visit) throw new RevisitError('Original visit unavailable', 404)
+  if (!visit.pdf_path || !visit.audit_number) return []
+  const publication = await admin.from('fa_audit_studio_publications').select('audit_id')
+    .eq('store_id', storeId).eq('pdf_path', visit.pdf_path)
+    .eq('audit_year', visit.audit_year).eq('audit_number', visit.audit_number).maybeSingle()
+  if (publication.error) throw new RevisitError('Could not verify the original publication', 503)
+  if (!publication.data) return []
+  const { bundle, StudioError } = await import('@/lib/audit-studio/server')
+  try {
+    return publishedPhotos(await bundle(publication.data.audit_id), storeId, visit)
+  } catch (error) {
+    // Archived or removed audits have no selectable photos. A temporary
+    // storage failure should still offer the reviewer a retry.
+    if (error instanceof StudioError && [404, 410].includes(error.status)) return []
+    throw error
+  }
 }
 
 export async function POST(request: NextRequest) {

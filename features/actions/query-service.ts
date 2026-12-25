@@ -1,3 +1,4 @@
+import { actionDates, isActiveAction, isBlockedAction, isOverdueAction } from './summary'
 import { isHistoricalStoreAction } from '@/lib/actions/action-history'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
@@ -167,19 +168,16 @@ export function presentUnifiedActions(
   if (filters.view === 'history') actions = actions.filter(action => action.source_type === 'store' && action.archived)
   else if (!['all_records','completed'].includes(filters.view || '') && !['complete','cancelled'].includes(filters.status || '')) actions = actions.filter(action => !action.archived)
 
+  if (filters.view === 'my_work' && !filters.assigned_to) return { actions: [], storeQuestionOptions: [] }
   if (filters.assigned_to) actions = actions.filter((action) => action.assigned_to?.id === filters.assigned_to)
   if (filters.priority) actions = actions.filter((action) => action.priority === filters.priority)
 
-  const today = new Date().toISOString().slice(0, 10)
-  const endOfWeek = new Date()
-  endOfWeek.setDate(endOfWeek.getDate() + 7)
-  const active = (action: UnifiedAction) => !action.archived && !['complete', 'completed', 'cancelled'].includes(action.status.toLowerCase())
-  if (filters.view === 'my_work' && filters.assigned_to) actions = actions.filter((action) => action.assigned_to?.id === filters.assigned_to && active(action))
-  if (filters.view === 'my_team') actions = actions.filter(active)
-  if (filters.view === 'overdue') actions = actions.filter((action) => active(action) && action.due_date < today)
-  if (filters.view === 'due_week') actions = actions.filter((action) => active(action) && action.due_date >= today && action.due_date <= endOfWeek.toISOString().slice(0, 10))
-  if (filters.view === 'priority_one') actions = actions.filter((action) => active(action) && ['urgent', 'high', 'p1'].includes(action.priority.toLowerCase()))
-  if (filters.view === 'blocked') actions = actions.filter((action) => active(action) && Boolean(action.blocked_reason))
+  const { today, nextWeek } = actionDates()
+  if (filters.view === 'my_work' || filters.view === 'my_team') actions = actions.filter(isActiveAction)
+  if (filters.view === 'overdue' || filters.overdue) actions = actions.filter(action => isOverdueAction(action, today))
+  if (filters.view === 'due_week') actions = actions.filter((action) => isActiveAction(action) && action.due_date >= today && action.due_date <= nextWeek)
+  if (filters.view === 'priority_one') actions = actions.filter((action) => isActiveAction(action) && ['urgent', 'high', 'p1'].includes(action.priority.toLowerCase()))
+  if (filters.view === 'blocked') actions = actions.filter(isBlockedAction)
   if (filters.view === 'awaiting_evidence') actions = actions.filter((action) => action.verification_status === 'awaiting_evidence')
   if (filters.view === 'awaiting_verification') actions = actions.filter((action) => action.verification_status === 'awaiting_verification')
   if (filters.view === 'completed') actions = actions.filter((action) => ['complete', 'completed'].includes(action.status.toLowerCase()))
@@ -242,7 +240,7 @@ export async function getUnifiedActions(filters: ActionFilters = {}): Promise<Un
     storeQuery = storeQuery.eq('status', filters.status)
   }
   if (filters.overdue) {
-    const today = new Date().toISOString().slice(0, 10)
+    const { today } = actionDates()
     incidentQuery = incidentQuery.lt('due_date', today).not('status', 'in', '(complete,cancelled)')
     storeQuery = storeQuery.lt('due_date', today).not('status', 'in', '(complete,cancelled)')
   }

@@ -34,7 +34,10 @@
 .studio-save[data-warning=true] { color: #ffdc92; background: #ffffff0c; }
 .studio-review-link { padding: 10px 15px; background: var(--studio-accent); color: var(--studio-dark); }
 .studio-progress { position: absolute; bottom: 0; left: 0; right: 0; height: 4px; background: #ffffff2b; }
-.studio-progress > span { display: block; height: 100%; background: var(--studio-accent); transition: width .18s; }
+.studio-progress > span { display: block; height: 100%; background: var(--studio-accent); transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .studio-progress > span, .studio-index-top .studio-track > span { transition: transform .18s ease-out; }
+}
 .studio-body { display: flex; flex: 1; min-height: 0; }
 .studio-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; }
 .studio-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: 16px; }

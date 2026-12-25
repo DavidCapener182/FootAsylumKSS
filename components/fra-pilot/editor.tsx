@@ -7,6 +7,8 @@ import { EvidenceViewer } from "@/components/audit-studio/evidence-viewer";
 import { NextStoreButton } from "@/components/audit-studio/next-store-button";
 import { api } from "@/lib/audit-studio/requests";
 import type { StoreOption } from "@/lib/audit-studio/types";
+import { SignOffProgress } from "./sign-off-progress";
+import { matchesIssuedResult, signOffStage, type PdfVersion } from "@/lib/fra-pilot/sign-off-progress";
 import { reviewIssues, type FraDraft } from "@/lib/fra-pilot/model";
 import type { FraCapture, FraReview, FraSignOff } from "@/lib/fra-pilot/capture";
 import {
@@ -21,7 +23,7 @@ import {
   type Step,
 } from "./review-sections";
 
-type Preview = { hash: string; revision: number; file: Blob };
+type Preview = PdfVersion & { file: Blob };
 type Stop = Pick<StoreOption, "id" | "store_name">;
 type VisitLink = { auditId: string } | { auditId: null; next: Stop | null };
 class OutdatedDraft extends Error {}
@@ -65,7 +67,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
   const [dirty, flag] = useState(false);
   const [preview, setPreview] = useState<Preview>();
   const [viewer, view] = useState(false);
-  const [seen, markSeen] = useState<string>();
+  const [seen, markSeen] = useState<PdfVersion>();
   const [signature, sign] = useState("");
   const [approved, confirm] = useState(false);
   const current = useRef(d);
@@ -110,8 +112,18 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
   }, [nextUrl, routeVersion]);
   const index = keys.indexOf(step);
   const stepName = (key: Step) => (key === "approval" && d.signedOff ? "Signed assessment" : steps[key]);
+  function clearApproval() {
+    markSeen(undefined);
+    sign("");
+    confirm(false);
+  }
   function error(e: unknown) {
-    setOutdated(e instanceof OutdatedDraft);
+    if (e instanceof OutdatedDraft) {
+      setOutdated(true);
+      view(false);
+      setPreview(undefined);
+      clearApproval();
+    }
     warn(
       e instanceof Error && !(e instanceof TypeError)
         ? e.message
@@ -136,7 +148,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
     });
   }
   function edit(patch: Partial<FraReview>, capture?: FraCapture) {
-    if (busy || current.current.signedOff) return;
+    if (busy || outdated || current.current.signedOff) return;
     const previous = current.current;
     current.current = {
       ...previous,
@@ -147,9 +159,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
     edited.current = true;
     flag(true);
     setPreview(undefined);
-    markSeen(undefined);
-    sign("");
-    confirm(false);
+    clearApproval();
   }
   async function persist() {
     if (pending.current) await pending.current;
@@ -176,14 +186,14 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
     return pending.current;
   }
   useEffect(() => {
-    if (!dirty || busy || saving || problem) return;
+    if (!dirty || busy || saving || problem || outdated) return;
     const timer = setTimeout(() => {
       void persist().catch(error);
     }, 1000);
     return () => clearTimeout(timer);
     // Persist reads the latest draft from the ref, including changes during the previous save.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d, dirty, busy, saving, problem]);
+  }, [d, dirty, busy, saving, problem, outdated]);
   useEffect(() => {
     if (!dirty) return;
     const caution = (e: BeforeUnloadEvent) => {
@@ -229,13 +239,21 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
           current.current = { ...saved, revision: pdf.revision };
           set(current.current);
         }
+        clearApproval();
         setPreview(pdf);
       }
       view(true);
     });
+  const stage = signOffStage({
+    revision: d.revision,
+    signedOff: d.signedOff,
+    outdated, dirty, approved, signature, preview, seen,
+    hasIssues: !d.signedOff && !!reviewIssues(d).length,
+  });
+  const canSign = stage === "confirm" || stage === "sign" || stage === "ready";
   const finish = () =>
     run("Signing", async (saved) => {
-      if (!preview || !signature || !approved || preview.revision !== saved.revision)
+      if (stage !== "ready" || !preview || preview.revision !== saved.revision || saved.signedOff)
         throw new Error("Review the latest PDF and sign it.");
       const signed = await send<{ signedOff: FraSignOff; revision: number }>(url, {
         revision: saved.revision,
@@ -244,11 +262,12 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
         issue: true,
         signature,
       });
+      if (!matchesIssuedResult(signed, preview))
+        throw new OutdatedDraft("We couldn’t verify the signed result. Reload the latest assessment to check its status.");
       current.current = { ...saved, ...signed };
       set(current.current);
       setPreview(undefined);
-      sign("");
-      confirm(false);
+      clearApproval();
       jump("approval");
     });
   const continueRun = () =>
@@ -295,13 +314,6 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
   );
   const update = (patch: Partial<FraReview>) => edit(patch);
   const setCapture = (c: FraCapture) => edit({}, c);
-  const canSign =
-    !d.signedOff &&
-    !reviewIssues(d).length &&
-    !!preview &&
-    seen === preview.hash &&
-    preview.revision === d.revision &&
-    !dirty;
   return (
     <div className="studio-surface audit-studio-editor fra-review">
       <header className="studio-toolbar">
@@ -317,7 +329,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
           <h1>{d.source.site.storeName}</h1>
           <p>{d.signedOff?.issued ? "Signed FRA" : d.signedOff ? "Signed review" : "FRA draft"}</p>
         </div>
-        {!d.signedOff && (
+        {!d.signedOff && !outdated && (
           <button
             className="studio-save"
             data-warning={dirty}
@@ -330,8 +342,9 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
         <button className="studio-review-link" disabled={!!busy} onClick={() => jump("approval")}>
           {d.signedOff ? "PDF" : "Review"}
         </button>
-        <div className="studio-progress">
-          <span style={{ width: ((index + 1) * 100) / keys.length + "%" }} />
+        <div className="studio-progress" role="progressbar" aria-label="FRA section"
+          aria-valuemin={1} aria-valuemax={keys.length} aria-valuenow={index + 1}>
+          <span style={{ transform: `scaleX(${(index + 1) / keys.length})` }} />
         </div>
       </header>
       {problem && (
@@ -349,7 +362,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
       {busy && (
         <div className="fra-alert" role="status">
           <span>{busy}…</span>
-          <Loader2 className="animate-spin" size={18} />
+          <Loader2 className="motion-safe:animate-spin" size={18} />
         </div>
       )}
       <div ref={scroll} className="studio-scroll" tabIndex={-1}>
@@ -362,9 +375,10 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
               <h2 className="studio-display">{stepName(step)}</h2>
             </div>
           </div>
+          {step === "approval" && <SignOffProgress stage={stage} />}
           <fieldset
             className={step === "approval" && nextStore ? "fra-stack fra-run-actions" : "fra-stack"}
-            disabled={!!busy}
+            disabled={!!busy || outdated}
           >
             {step === "overview" ? (
               <Overview d={d} jump={jump} />
@@ -406,6 +420,8 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
                       <p>This earlier review was signed without updating the store’s FRA.</p>
                     )}
                   </section>
+                ) : outdated ? (
+                  <p className="studio-notice">Reload the latest assessment before previewing and signing again.</p>
                 ) : !canSign ? (
                   <ChecksBeforeSigning d={d} jump={jump} />
                 ) : null}
@@ -433,9 +449,15 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
                       plan.
                     </label>
                     <Signature label="FRA assessor signature" value={signature} onChange={sign} />
+                    <p role="status" className="fra-copy">
+                      {busy === "Signing" ? "Waiting for the signed result…"
+                        : stage === "confirm" ? "Confirm you’ve checked the PDF before signing."
+                        : stage === "sign" ? "Add your assessor signature to continue."
+                        : "Ready to sign and save to the store."}
+                    </p>
                     <button
                       className="studio-button studio-primary"
-                      disabled={!signature || !approved}
+                      disabled={stage !== "ready"}
                       onClick={finish}
                     >
                       <LockKeyhole size={17} />
@@ -478,7 +500,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
           </label>
           <button
             className="studio-button studio-primary"
-            disabled={!!busy}
+            disabled={!!busy || (outdated && step === "approval")}
             onClick={() => (step === "approval" ? openPdf() : jump(keys[index + 1]))}
           >
             {step === "approval" ? "PDF" : "Next"}
@@ -490,7 +512,7 @@ export function FraEditor({ initial }: { initial: FraDraft }) {
         <EvidenceViewer
           open
           closeLabel="Back to FRA"
-          onPdfReady={() => markSeen(preview.hash)}
+          onPdfReady={() => markSeen({ revision: preview.revision, hash: preview.hash })}
           onOpenChange={view}
           file={preview.file}
           url=""

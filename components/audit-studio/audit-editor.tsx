@@ -13,6 +13,7 @@ import { removeFraFile } from "@/lib/fra-pilot/capture";
 import { VisitSections } from "./visit-sections";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, studioError, syncDraft, cacheStoredEvidence } from "@/lib/audit-studio/client";
+import { describeUpload, type FileUploadState, type UploadProgress } from "@/lib/audit-studio/upload-status";
 import { getFiles, prepareOffline, saveDraft, saveWithFiles } from "@/lib/audit-studio/device-store";
 import {
   emptyResponse,
@@ -97,7 +98,9 @@ export function AuditEditor({
     [online, setOnline] = useState(true),
     [conflict, setConflict] = useState<AuditBundle | null>(null),
     [files, setFiles] = useState<LocalEvidence[]>([]),
-    [uploadProgress, setUploadProgress] = useState(""),
+    [checkingFiles, setCheckingFiles] = useState(true),
+    [uploadProgress, setUploadProgress] = useState<UploadProgress>(),
+    [transfers, setTransfers] = useState<Record<string, FileUploadState>>({}),
     [attachment, setAttachment] = useState<{ question: string; error?: string }>(),
     [shellReady, setShellReady] = useState(fromOfflineShell && !navigator.onLine),
     [review, setReview] = useState(initial.bundle.audit.status === "completed"),
@@ -248,7 +251,12 @@ export function AuditEditor({
       .then(f => {
         if (mounted) mergeFiles(f);
       })
-      .catch(e => setError(studioError(e)));
+      .catch(e => {
+        if (mounted) setError(studioError(e));
+      })
+      .finally(() => {
+        if (mounted) setCheckingFiles(false);
+      });
     const connectivity = () => {
       setOnline(navigator.onLine);
       if (navigator.onLine && current.current.generation !== current.current.syncedGeneration)
@@ -328,6 +336,7 @@ export function AuditEditor({
   const saveOnline = useCallback(async () => {
     if (!navigator.onLine || current.current.bundle.audit.status !== "draft" || otherTab || conflict) return;
     setStatus("Syncing");
+    setUploadProgress({ done: 0, total: 0 });
     setError("");
     try {
       // A failed IndexedDB transaction can be retried from Audit tools.
@@ -335,9 +344,13 @@ export function AuditEditor({
       const snapshot = current.current;
       const result = await syncDraft(
         snapshot,
-        (done, total) => {
-          if (editorMounted.current)
-            setUploadProgress(total ? `${done} / ${total} attachments saved online` : "");
+        (done, total, transfer) => {
+          if (!editorMounted.current) return;
+          setUploadProgress({ done, total });
+          if (transfer) {
+            const { id, state } = transfer;
+            setTransfers(previous => ({ ...previous, [id]: state }));
+          }
         },
         () => editorMounted.current,
       );
@@ -351,6 +364,7 @@ export function AuditEditor({
       };
       await persist(next);
       mergeFiles(await getFiles(next.userId, next.bundle.audit.id, next.document.evidence));
+      setTransfers({});
     } catch (e) {
       if (!editorMounted.current) return;
       setError(studioError(e));
@@ -361,7 +375,7 @@ export function AuditEditor({
         } catch {}
       }
     } finally {
-      setUploadProgress("");
+      if (editorMounted.current) setUploadProgress(undefined);
     }
   }, [otherTab, conflict, persist, mergeFiles]);
   const sync = useCallback(() => {
@@ -375,6 +389,7 @@ export function AuditEditor({
   useEffect(() => {
     if (
       draft.generation === draft.syncedGeneration ||
+      uploadProgress ||
       !online ||
       readOnly ||
       conflict ||
@@ -385,7 +400,7 @@ export function AuditEditor({
       void sync();
     }, 1400);
     return () => clearTimeout(timer);
-  }, [draft.generation, draft.syncedGeneration, online, readOnly, conflict, status, sync]);
+  }, [draft.generation, draft.syncedGeneration, online, readOnly, conflict, status, sync, uploadProgress]);
   const answer = (id: string, change: Partial<AnswerResponse>) =>
     update(d => ({
       ...d,
@@ -488,6 +503,9 @@ export function AuditEditor({
       stored={b.evidence}
       references={doc.evidence.filter(e => e.questionId === id)}
       files={files}
+      checkingFiles={checkingFiles}
+      transfers={transfers}
+      retrySync={online && !readOnly && !uploadProgress ? sync : undefined}
       auditId={b.audit.id}
       readOnly={readOnly || busy}
       add={addFiles}
@@ -631,6 +649,7 @@ export function AuditEditor({
       setConflict(null);
       setError("");
       if (!keepLocal) {
+        setTransfers({});
         setFiles(await getFiles(next.userId, next.bundle.audit.id, next.document.evidence));
         setShellReady(false);
       }
@@ -814,7 +833,11 @@ export function AuditEditor({
       <Sheet open={indexOpen} onOpenChange={setIndexOpen}>
         <SheetContent
           className="studio-surface studio-sheet studio-section-sheet"
-          onOpenAutoFocus={event => event.preventDefault()}
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            const sheet = event.currentTarget as HTMLElement;
+            (sheet.querySelector<HTMLElement>('[aria-current="step"]') ?? sheet).focus({ preventScroll: true });
+          }}
         >
           <header className="studio-sheet-header">
             <SheetTitle>Sections</SheetTitle>
@@ -844,6 +867,11 @@ export function AuditEditor({
                   className="mb-4 whitespace-pre-line rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800"
                 >
                   {error}
+                  {status === "Needs attention" && draft.generation !== draft.syncedGeneration && !readOnly && (
+                    <button className={`${button} mt-3 block`} disabled={!online || !!uploadProgress} onClick={sync}>
+                      {online ? "Retry sync" : "Reconnect to retry"}
+                    </button>
+                  )}
                 </div>
               )}
               {lock === "held" && !completed && (
@@ -894,7 +922,7 @@ export function AuditEditor({
                       </button>
                     ) : (
                       !readOnly && (
-                        <p role="status">{uploadProgress || "Waiting for your changes to sync…"}</p>
+                        <p role="status">{describeUpload(uploadProgress) || "Waiting for your changes to sync…"}</p>
                       )
                     ))
                   }

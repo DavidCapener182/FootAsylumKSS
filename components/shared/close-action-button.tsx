@@ -1,11 +1,10 @@
 'use client'
 
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import { updateAction } from '@/app/actions/actions'
 import { completeStoreAction } from '@/app/actions/store-actions'
-import { useRouter } from 'next/navigation'
+import { ActionConfirmation } from '@/components/actions/action-confirmation'
+import { Button } from '@/components/ui/button'
 
 interface CloseActionButtonProps {
   actionId: string
@@ -15,55 +14,33 @@ interface CloseActionButtonProps {
   onComplete?: () => void
 }
 
-export function CloseActionButton({ actionId, actionTitle, currentStatus, sourceType = 'incident', onComplete }: CloseActionButtonProps) {
-  const [isLoading, setIsLoading] = useState(false)
-  const router = useRouter()
-  const isComplete = currentStatus === 'complete' || currentStatus === 'cancelled'
-
-  const handleClose = async () => {
-    if (isComplete) return
-    
-    if (!confirm(`Mark action "${actionTitle}" as complete?`)) {
-      return
-    }
-
-    setIsLoading(true)
-    try {
-      if (sourceType === 'store') await completeStoreAction(actionId)
-      else await updateAction(actionId, { status: 'complete' })
-      onComplete?.()
-      router.refresh()
-    } catch (error) {
-      console.error('Failed to close action:', error)
-      alert('Failed to close action. Please try again.')
-      setIsLoading(false)
-    }
-  }
-
-  if (isComplete) {
-    return null
-  }
+export function CloseActionButton({
+  actionId,
+  actionTitle,
+  currentStatus,
+  sourceType = 'incident',
+  onComplete,
+}: CloseActionButtonProps) {
+  if (['complete', 'completed', 'cancelled'].includes(currentStatus)) return null
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="h-7 px-2 text-slate-600 hover:text-green-600 hover:bg-green-50"
-      onClick={handleClose}
-      disabled={isLoading}
-      title="Mark as complete"
+    <ActionConfirmation
+      actionTitle={actionTitle}
+      operation="complete"
+      run={() =>
+        sourceType === 'store' ? completeStoreAction(actionId) : updateAction(actionId, { status: 'complete' })
+      }
+      onConfirmed={onComplete}
     >
-      {isLoading ? (
-        <>
-          <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-          Completing...
-        </>
-      ) : (
-        <>
-          <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
-          Complete
-        </>
-      )}
-    </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="px-2 text-slate-700 hover:bg-green-50 hover:text-green-800"
+        title="Mark as complete"
+      >
+        <CheckCircle2 className="h-4 w-4" aria-hidden /> Complete
+      </Button>
+    </ActionConfirmation>
   )
 }

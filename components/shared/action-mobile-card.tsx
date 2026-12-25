@@ -2,12 +2,13 @@
 
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { isOverdueAction } from '@/features/actions/summary'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { DeleteActionButton } from '@/components/shared/delete-action-button'
 import { CloseActionButton } from '@/components/shared/close-action-button'
 import { ViewActionModal } from '@/components/shared/view-action-modal'
 import { Card } from '@/components/ui/card'
-import { Eye, Calendar, User, AlertCircle } from 'lucide-react'
+import { Eye, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import { format } from 'date-fns'
 import { getStoreActionListTitle } from '@/components/shared/store-action-title'
@@ -21,8 +22,7 @@ export function ActionMobileCard({ action, canManageActions = true }: ActionMobi
   const [modalOpen, setModalOpen] = useState(false)
   const isStoreAction = action.source_type === 'store' || !action.incident_id
   const displayTitle = isStoreAction ? getStoreActionListTitle(action) : action.title
-  const isOverdue = new Date(action.due_date) < new Date() && 
-    !action.archived && !['complete', 'cancelled'].includes(action.status)
+  const isOverdue = isOverdueAction(action)
   const assigneeName = action.assigned_to?.full_name?.trim() || ''
   const assigneeInitials = assigneeName
     ? assigneeName.includes(' ')
@@ -45,7 +45,7 @@ export function ActionMobileCard({ action, canManageActions = true }: ActionMobi
           {/* Top Row: Title & View Button */}
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1 pr-2">
-              <h3 className="font-semibold text-slate-900 text-sm leading-tight mb-1">{displayTitle}</h3>
+              <h3 className="mb-1 text-sm font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere]">{displayTitle}</h3>
               {isStoreAction ? (
                 <span className="font-mono text-xs font-medium text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-100 inline-block">
                   {action.incident?.reference_no || 'Store Action'}
@@ -62,11 +62,11 @@ export function ActionMobileCard({ action, canManageActions = true }: ActionMobi
               <Button 
                 variant="ghost" 
                 size="sm" 
-                className="h-8 w-8 p-0 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                className="h-11 w-11 p-0 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50"
                 onClick={() => setModalOpen(true)}
               >
                 <Eye className="h-4 w-4" />
-                <span className="sr-only">View</span>
+                <span className="sr-only">View {displayTitle}</span>
               </Button>
             </div>
           </div>
@@ -123,20 +123,14 @@ export function ActionMobileCard({ action, canManageActions = true }: ActionMobi
             {/* Actions */}
             <div className="flex items-center gap-1 flex-shrink-0">
               {isStoreAction && canManageActions && !action.archived ? (
-                <CloseActionButton actionId={action.id} actionTitle={action.title} currentStatus={action.status} sourceType="store" />
+                <CloseActionButton actionId={action.id} actionTitle={displayTitle} currentStatus={action.status} sourceType="store" />
               ) : null}
               {!isStoreAction && canManageActions ? (
                 <>
-                  <div className="scale-90">
-                    <DeleteActionButton actionId={action.id} actionTitle={action.title} />
-                  </div>
-                  <div className="scale-90">
-                    <CloseActionButton actionId={action.id} actionTitle={action.title} currentStatus={action.status} />
-                  </div>
+                  <DeleteActionButton actionId={action.id} actionTitle={displayTitle} />
+                  <CloseActionButton actionId={action.id} actionTitle={displayTitle} currentStatus={action.status} />
                 </>
-              ) : (
-                <span className="text-[10px] text-slate-500 font-medium">Store Action</span>
-              )}
+              ) : null}
             </div>
           </div>
 

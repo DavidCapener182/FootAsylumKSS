@@ -1,6 +1,7 @@
 'use client'
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { isOverdueAction } from '@/features/actions/summary'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { CloseActionButton } from '@/components/shared/close-action-button'
 import { format } from 'date-fns'
@@ -23,8 +24,7 @@ export function ViewActionModal({ action, open, onOpenChange, onActionUpdated, c
 
   const isStoreAction = action.source_type === 'store' || !action.incident_id
   const displayTitle = isStoreAction ? getStoreActionListTitle(action) : action.title
-  const isOverdue = new Date(action.due_date) < new Date() && 
-    !action.archived && !['complete', 'cancelled'].includes(action.status)
+  const isOverdue = isOverdueAction(action)
   const assigneeName = action.assigned_to?.full_name?.trim() || ''
   const assigneeInitials = assigneeName
     ? assigneeName.includes(' ')
@@ -161,7 +161,7 @@ export function ViewActionModal({ action, open, onOpenChange, onActionUpdated, c
               <CloseActionButton 
                 actionId={action.id} 
                 sourceType={isStoreAction ? 'store' : 'incident'}
-                actionTitle={action.title}
+                actionTitle={displayTitle}
                 currentStatus={action.status}
                 onComplete={() => {
                   onActionUpdated?.()

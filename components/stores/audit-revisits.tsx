@@ -2,6 +2,8 @@
 
 import type { latestAuditForRevisit } from '@/lib/audit/revisit-follow-up'
 import { currentRevisitEvidence, previousRevisitVersions } from '@/lib/audit/revisit-versions'
+import type { Revisit } from '@/lib/audit/revisit-photos'
+import { RevisitComparison } from './revisit-comparison'
 import { EvidencePreviewButton } from '@/components/shared/evidence-preview-button'
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
@@ -10,8 +12,7 @@ import { EvidenceUploader } from '@/components/product/evidence-uploader'
 import { Button } from '@/components/ui/button'
 
 type Original = { id: string; audit_number: number | null; visit_date: string; percentage: number | null }
-type Revisit = { replaces_id?: string | null; id: string; original_history_id: string; revisit_date: string; notes: string; file_name: string; created_at: string; file_sha256: string }
-type History = { originals: Original[]; revisits: Revisit[] }
+type History = { originals: Original[]; revisits: Revisit[]; canViewAuditPhotos: boolean }
 const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
 
 export function AuditRevisits({ storeId, canUpload, initialAudit }: { storeId: string; canUpload: boolean; initialAudit?: ReturnType<typeof latestAuditForRevisit> }) {
@@ -32,7 +33,7 @@ export function AuditRevisits({ storeId, canUpload, initialAudit }: { storeId: s
   function chooseReplacement(row: Revisit | null) {
     setReplacement(row); setHistoryId(row?.original_history_id || ''); setVisitDate(row?.revisit_date || '')
     setNotes(row?.notes || ''); setFile(null); setMessage(''); setStale(false); requestId.current = null
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    formRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
   }
   const requestId = useRef<string | null>(null)
   const load = async () => {
@@ -86,6 +87,8 @@ export function AuditRevisits({ storeId, canUpload, initialAudit }: { storeId: s
         <div className="mt-4 space-y-4">{history.originals.map(original => <article key={original.id} className="rounded-lg border border-slate-200 p-4">
           <h4 className="font-semibold">Original Audit {original.audit_number ?? '—'} · {dateLabel(original.visit_date)} · {original.percentage == null ? 'Score not recorded' : `${Number(original.percentage).toFixed(2)}%`}</h4>
           <p className="text-xs text-slate-500">Original visit and score retained</p>
+          <RevisitComparison key={storeId + original.id} storeId={storeId} original={original}
+            rows={history.revisits} canViewAuditPhotos={history.canViewAuditPhotos} />
           <ul className="mt-3 space-y-3">{currentRevisitEvidence(history.revisits).filter(row => row.original_history_id === original.id).map(row => <li key={row.id} className="border-l-2 border-blue-300 pl-3 text-sm">
             <p className="font-semibold">Current revisit report · {dateLabel(row.revisit_date)}</p>
             {row.notes && <p className="whitespace-pre-wrap">{row.notes}</p>}
